@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -39,14 +40,22 @@ func growingScript(t *testing.T, dir string, pages ...string) string {
 
 func itoaContract(n int) string { return string(rune('0' + n)) }
 
+// requireShell skips a test whose fixture is a `#!/bin/sh` script. Windows can
+// execute neither it nor the `true` the simpler cases lean on, and the flag
+// surface itself is covered there by the tests that never start a source.
+func requireShell(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the fixture is a POSIX shell script")
+	}
+}
+
 // TestEmitNewBaselinesThenReportsOnlyNewItems is the end-to-end shape of the
 // whole feature, over the exec source: the first poll is a baseline reported
 // on stderr, and the one new item is a match carrying item_key and cursor.
 func TestEmitNewBaselinesThenReportsOnlyNewItems(t *testing.T) {
 	t.Parallel()
-	if testing.Short() {
-		t.Skip("spawns a shell script")
-	}
+	requireShell(t)
 	dir := t.TempDir()
 	script := growingScript(t, dir,
 		`{"messages":[{"id":"m1","at":"2026-01-01T00:00:01Z"}]}`,
@@ -140,9 +149,7 @@ func TestStreamFlagsRejectABadExpression(t *testing.T) {
 // contract: the same output, polled repeatedly, becomes a waitable event.
 func TestFingerprintCountsRecurrencesAndFiresOnTheThird(t *testing.T) {
 	t.Parallel()
-	if testing.Short() {
-		t.Skip("spawns a shell script")
-	}
+	requireShell(t)
 	// The same output every tick: the recurrence, not the content, is what
 	// the wait is for.
 	script := growingScript(t, t.TempDir(), `{"text":"disk full"}`)
@@ -208,6 +215,7 @@ func TestProveRefusesToStartOnAnUnmatchedSample(t *testing.T) {
 // TestProveStartsWhenTheSampleMatches: a proven filter is armed as usual.
 func TestProveStartsWhenTheSampleMatches(t *testing.T) {
 	t.Parallel()
+	requireShell(t)
 	sample := filepath.Join(t.TempDir(), "sample.json")
 	writeFile(t, sample, `{"state":"done"}`)
 

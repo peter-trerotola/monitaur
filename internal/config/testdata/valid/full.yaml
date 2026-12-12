@@ -64,6 +64,19 @@ conditions:
     args: '{"channel_id":"C0123ABCD","limit":20}'
     regex: "shipped v[0-9]+"
 
+  # New messages only, with recurrence counted by content.
+  new-messages:
+    source: mcp
+    tool: get_channel_history
+    config_ref: ~/.claude.json#slack
+    args: '{"channel_id":"C0123ABCD"}'
+    items: .messages[]
+    key: .ts
+    cursor: .ts
+    emit: new
+    fingerprint: .text
+    fingerprint_cap: 500
+
   issue-closed:
     source: mcp
     tool: list_issues

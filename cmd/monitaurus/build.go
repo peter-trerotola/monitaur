@@ -280,9 +280,56 @@ func buildConditions(f *config.File, bc *buildCtx) ([]engine.Condition, error) {
 			return nil, fmt.Errorf("condition %q: %w", name, err)
 		}
 
-		out = append(out, engine.Condition{Name: name, Source: src, Matchers: matchers})
+		stream, err := conditionStream(c)
+		if err != nil {
+			return nil, fmt.Errorf("condition %q: %w", name, err)
+		}
+
+		out = append(out, engine.Condition{
+			Name:     name,
+			Source:   src,
+			Matchers: matchers,
+			Stream:   stream,
+		})
 	}
 	return out, nil
+}
+
+// conditionStream compiles a condition's item-streaming expressions. Like the
+// matchers, every expression is compiled before anything is observed, so a
+// malformed one is a usage error rather than a surprise on the first poll.
+func conditionStream(c config.Condition) (engine.Stream, error) {
+	s := engine.Stream{
+		Emit:           engine.EmitMode(c.Emit),
+		Annotate:       c.Fingerprint != "",
+		FingerprintCap: c.FingerprintCap,
+	}
+	// "auto" is not an expression: it asks for the default basis, which is
+	// the item's key, so no program is compiled for it.
+	fingerprint := c.Fingerprint
+	if fingerprint == config.FingerprintAuto {
+		fingerprint = ""
+	}
+	for _, p := range []struct {
+		what string
+		expr string
+		into **match.Program
+	}{
+		{"items", c.Items, &s.Items},
+		{"key", c.Key, &s.Key},
+		{"cursor", c.Cursor, &s.Cursor},
+		{"fingerprint", fingerprint, &s.Fingerprint},
+	} {
+		if p.expr == "" {
+			continue
+		}
+		prog, err := match.CompileProgram(p.what, p.expr)
+		if err != nil {
+			return engine.Stream{}, err
+		}
+		*p.into = prog
+	}
+	return s, nil
 }
 
 // openState opens the run's state store, which is needed only when the run

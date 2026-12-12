@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
 
@@ -43,8 +44,52 @@ type State struct {
 	// Seen records dedupe keys for observations that carried an ID, so the
 	// same underlying item is never matched twice across a restart.
 	Seen []string `json:"seen,omitempty"`
+	// Cursors records each condition's new-only delivery position, keyed by
+	// condition name, so a run started with --emit new resumes where it
+	// stopped instead of re-baselining and losing whatever arrived while it
+	// was not running.
+	Cursors map[string]Cursor `json:"cursors,omitempty"`
 	// UpdatedAt is when the file was last checkpointed.
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// Cursor is one condition's position in a polled source's stream of items.
+//
+// It is deliberately small, and bounded: Value is the high-water mark reached,
+// and Keys holds the identities of the items *at* that exact mark — the ones a
+// later poll could legitimately restate alongside a genuinely new sibling that
+// shares their timestamp. Items below the mark need not be remembered at all,
+// which is what keeps a long-running watch's state from growing with the
+// number of messages it has seen.
+type Cursor struct {
+	// Baselined records that the first poll has happened. Until it has,
+	// nothing is new: the first poll establishes the position rather than
+	// replaying history.
+	Baselined bool `json:"baselined"`
+	// Value is the highest cursor value delivered so far, rendered as a
+	// string. Empty means the condition has no cursor expression, in which
+	// case Keys holds every identity seen.
+	Value string `json:"value,omitempty"`
+	// Keys are the item identities already delivered at Value, sorted so
+	// that the state file is reproducible.
+	Keys []string `json:"keys,omitempty"`
+	// Fingerprints are the recurrence counts the condition is carrying,
+	// least recently seen first so that reloading restores the same
+	// eviction order. It is empty unless recurrence counting is on.
+	Fingerprints []Fingerprint `json:"fingerprints,omitempty"`
+}
+
+// Fingerprint is how often one fingerprint has been reported, and when it was
+// first reported. It is an annotation, never a filter: nothing is suppressed
+// on the strength of a count.
+type Fingerprint struct {
+	// FP is the fingerprint itself, a truncated digest.
+	FP string `json:"fp"`
+	// Count is how many occurrences have been reported, from one.
+	Count int `json:"count"`
+	// FirstSeen is the cursor value of the first occurrence, empty when
+	// the condition has no cursor expression.
+	FirstSeen string `json:"first_seen,omitempty"`
 }
 
 // DefaultDir returns the directory monitaurus keeps run state in:
@@ -206,6 +251,33 @@ func (s *Store) MarkSeen(sourceName, id string) bool {
 	s.seen[k] = struct{}{}
 	s.state.Seen = append(s.state.Seen, k)
 	return true
+}
+
+// Cursor returns the stored position for a condition, and whether one was
+// stored at all. A condition with no stored cursor has not yet baselined.
+func (s *Store) Cursor(condition string) (Cursor, bool) {
+	c, ok := s.state.Cursors[condition]
+	if !ok {
+		return Cursor{}, false
+	}
+	// The slice is copied so that a caller mutating it cannot change what
+	// the next checkpoint writes.
+	c.Keys = append([]string(nil), c.Keys...)
+	return c, true
+}
+
+// SetCursor records a condition's position and durably writes the state file.
+//
+// Like [Store.Checkpoint] it is called *after* the event it accounts for has
+// been written, never before: a crash in between costs a duplicate on the next
+// run, while the opposite order would cost the item entirely.
+func (s *Store) SetCursor(condition string, c Cursor) error {
+	if s.state.Cursors == nil {
+		s.state.Cursors = map[string]Cursor{}
+	}
+	sort.Strings(c.Keys)
+	s.state.Cursors[condition] = c
+	return s.checkpoint()
 }
 
 // Remove deletes the state file. Call it when a run finishes in a state that

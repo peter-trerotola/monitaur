@@ -68,6 +68,11 @@ type Condition struct {
 	// for this condition even when the run enables it. See
 	// [DefaultDebounceWindow].
 	Debounce time.Duration
+	// Stream splits a polled source's payload into items and selects
+	// whether every item or only an unseen one is reported. The zero value
+	// reports whole observations, which is what every condition did before
+	// item streaming existed. See [Stream].
+	Stream Stream
 }
 
 // Options configures a single [Run].
@@ -167,6 +172,9 @@ func (o Options) Validate() error {
 			return fmt.Errorf("%w: duplicate condition name %q", ErrUsage, name)
 		}
 		seen[name] = struct{}{}
+		if err := c.Stream.validate(); err != nil {
+			return fmt.Errorf("%w: condition %q: %w", ErrUsage, name, err)
+		}
 	}
 	return nil
 }
@@ -212,12 +220,13 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 	}
 
 	r := &runner{
-		opts:  opts,
-		clk:   clk,
-		mode:  mode,
-		want:  want,
-		batch: newBatcher(opts),
-		dedup: newDedupe(opts.DedupWindow),
+		opts:     opts,
+		clk:      clk,
+		mode:     mode,
+		want:     want,
+		batch:    newBatcher(opts),
+		dedup:    newDedupe(opts.DedupWindow),
+		trackers: newTrackers(opts),
 	}
 	res, err := r.run(ctx)
 
@@ -238,6 +247,10 @@ type runner struct {
 	want  int
 	batch *batcher
 	dedup *dedupe
+	// trackers hold per-condition item-streaming state, indexed like
+	// Options.Conditions. An entry is nil for a condition that does not
+	// split its payload into items.
+	trackers []*tracker
 
 	matches int
 	seq     int
@@ -426,6 +439,79 @@ type candidate struct {
 	extracted map[string]string
 }
 
+// verdict pairs one item with the candidate it produced, nil when the
+// matchers declined it. Keeping the declined items in the list is what lets
+// the cursor move past them: an item the matchers looked at and rejected is
+// not new any more.
+type verdict struct {
+	it   item
+	cand *candidate
+}
+
+// collect turns one condition's delivered observations into the items its
+// matchers will see, applying the new-only filter.
+//
+// The second result reports that this poll established the baseline, and so
+// must not be emitted at all: the first successful poll of a polled source
+// fixes the position rather than replaying whatever history the source happens
+// to return.
+func (r *runner) collect(tr *tracker, name string, batch []source.Observation) ([]item, bool, error) {
+	if tr == nil {
+		out := make([]item, 0, len(batch))
+		for _, obs := range batch {
+			out = append(out, item{obs: obs})
+		}
+		return out, false, nil
+	}
+
+	var items []item
+	for _, obs := range batch {
+		split, err := tr.split(obs)
+		if err != nil {
+			// A payload that cannot be split is a non-decision
+			// about that observation, reported like a matcher's:
+			// the run carries on and the next poll tries again.
+			r.emitDiag(event.Errorf(r.clk.Now(), fmt.Errorf("condition %q: %w", name, err)))
+			continue
+		}
+		items = append(items, split...)
+	}
+	if tr.cursorMissing(items) {
+		r.emitDiag(event.Errorf(r.clk.Now(), fmt.Errorf(
+			"condition %q: cursor %q produced no value for an item; an item with no cursor "+
+				"orders below every item that has one, so it will not be reported as new",
+			name, tr.cfg.Cursor.Expr())))
+	}
+	if !tr.cfg.newOnly() {
+		return tr.annotate(items), false, nil
+	}
+	if !tr.baselined() {
+		// The baseline is the point before which nothing is claimed to
+		// be known, so it is not counted either: the first occurrence
+		// of anything is its first *reported* occurrence.
+		n, err := tr.baseline(items)
+		if err != nil {
+			return nil, true, err
+		}
+		r.emitDiag(r.baselineEvent(name, n, tr.cur.Value))
+		return nil, true, nil
+	}
+	return tr.annotate(tr.selectNew(items)), false, nil
+}
+
+// baselineEvent is the log line a first poll produces: it says how much
+// history was deliberately skipped, which is the one thing a caller cannot
+// otherwise tell apart from "the source had nothing to say".
+func (r *runner) baselineEvent(name string, items int, cursor string) event.Event {
+	ev := event.Log(r.clk.Now(), fmt.Sprintf(
+		"condition %q: baseline: %d item(s) already present, not reported; "+
+			"only items newer than this are", name, items))
+	ev.Condition = name
+	ev.Cursor = cursor
+	ev.Extracted = map[string]string{MetaBaselineItems: itoa(items)}
+	return ev
+}
+
 // handleBatch evaluates one condition's observations and reports whether the
 // run is satisfied. An unbatched observation arrives here as a batch of one
 // with batched false, which emits exactly what it did before debouncing
@@ -439,38 +525,65 @@ type candidate struct {
 func (r *runner) handleBatch(idx int, batch []source.Observation, batched bool, fired []bool) (bool, error) {
 	cond := r.opts.Conditions[idx]
 	name := cond.displayName()
+	tr := r.trackers[idx]
 
-	candidates := make([]candidate, 0, len(batch))
-	for _, obs := range batch {
-		if ok := r.evaluate(cond, name, obs); ok != nil {
-			candidates = append(candidates, *ok)
-		}
+	items, baselined, err := r.collect(tr, name, batch)
+	if err != nil || baselined {
+		return false, err
 	}
-	if len(candidates) == 0 {
-		return false, nil
+
+	// Every item is evaluated before anything is emitted, so each match
+	// event can carry the batch's final size.
+	verdicts := make([]verdict, 0, len(items))
+	total := 0
+	for _, it := range items {
+		c := r.evaluate(cond, name, it.obs)
+		if c != nil {
+			total++
+		}
+		verdicts = append(verdicts, verdict{it: it, cand: c})
+	}
+	if total == 0 {
+		// Nothing to report, but a poll whose items were examined has
+		// still moved on: what the matchers declined is not new.
+		return false, r.advance(tr, verdicts)
 	}
 
 	if batched {
 		r.batches++
 	}
-	for i, c := range candidates {
-		if batched {
-			if c.extracted == nil {
-				c.extracted = map[string]string{}
+	emitted := 0
+	for _, v := range verdicts {
+		if v.cand != nil {
+			c := *v.cand
+			if batched {
+				c.extracted = setMeta(c.extracted, MetaBatchSize, itoa(total))
+				c.extracted = setMeta(c.extracted, MetaBatchIndex, itoa(emitted))
+				c.extracted = setMeta(c.extracted, MetaBatchID, itoa(r.batches))
 			}
-			c.extracted[MetaBatchSize] = itoa(len(candidates))
-			c.extracted[MetaBatchIndex] = itoa(i)
-			c.extracted[MetaBatchID] = itoa(r.batches)
+			if v.it.dups > 0 {
+				c.extracted = setMeta(c.extracted, MetaDupsCollapsed, itoa(v.it.dups))
+			}
+			// Record the dedupe key before printing, for the same
+			// reason the state store checkpoints before printing:
+			// the window must never claim an event was not emitted
+			// when it was.
+			r.dedup.record(c.obs, r.clk.Now())
+			if err := r.emitMatch(name, c.obs, c.extracted, v.it); err != nil {
+				return false, err
+			}
+			r.matches++
+			emitted++
+			fired[idx] = true
 		}
-		// Record the dedupe key before printing, for the same reason
-		// the state store checkpoints before printing: the window must
-		// never claim an event was not emitted when it was.
-		r.dedup.record(c.obs, r.clk.Now())
-		if err := r.emitMatch(name, c.obs, c.extracted); err != nil {
+		// The cursor moves only once this item's own match event has
+		// been checkpointed and written, and only ever behind the
+		// items already dealt with: that is what makes a `wait` that
+		// exits here, or a `watch` killed here, resume at the first
+		// item it did not deliver.
+		if err := r.advanceOne(tr, v.it); err != nil {
 			return false, err
 		}
-		r.matches++
-		fired[idx] = true
 	}
 
 	if r.matches < r.want {
@@ -519,12 +632,52 @@ func (r *runner) evaluate(cond Condition, name string, obs source.Observation) *
 	return &candidate{obs: obs, extracted: extracted}
 }
 
-func (r *runner) emitMatch(name string, obs source.Observation, extracted map[string]string) error {
+// advance moves a condition's cursor past every item in verdicts, for the
+// case where none of them matched.
+func (r *runner) advance(tr *tracker, verdicts []verdict) error {
+	for _, v := range verdicts {
+		if err := r.advanceOne(tr, v.it); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// advanceOne records that one item has been dealt with. It is a no-op for a
+// condition that is neither tracking what is new nor counting recurrences,
+// which keeps the cost of the default mode at one nil check.
+func (r *runner) advanceOne(tr *tracker, it item) error {
+	if tr == nil {
+		return nil
+	}
+	return tr.commit(it)
+}
+
+// setMeta writes an engine-owned key into an extracted map, creating the map
+// when the matchers produced none.
+func setMeta(m map[string]string, key, value string) map[string]string {
+	if m == nil {
+		m = map[string]string{}
+	}
+	m[key] = value
+	return m
+}
+
+func (r *runner) emitMatch(name string, obs source.Observation, extracted map[string]string, it item) error {
 	ev := event.New(event.KindMatch, r.clk.Now())
 	ev.Condition = name
 	ev.Source = obs.Source
 	ev.Target = obs.Target
 	ev.Matched = map[string]string{name: "true"}
+	ev.ItemKey = it.key
+	ev.Cursor = it.cursor
+	if it.fp != "" {
+		extracted = setMeta(extracted, MetaFingerprint, it.fp)
+		extracted = setMeta(extracted, MetaSeenCount, itoa(it.seen))
+		if it.firstSeen != "" {
+			extracted = setMeta(extracted, MetaFirstSeen, it.firstSeen)
+		}
+	}
 	if len(extracted) > 0 {
 		ev.Extracted = extracted
 	}

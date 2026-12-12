@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"testing"
 
@@ -60,6 +61,60 @@ type MCPScript struct {
 	// RequireEnv names environment variables the stdio server refuses to
 	// start without, which is how --env is proved to reach the child.
 	RequireEnv map[string]string `json:"require_env,omitempty"`
+	// Grow makes successive calls return a *growing* array, which is what a
+	// chat history or an issue list actually does. It takes precedence over
+	// Results. See [MCPGrow].
+	Grow *MCPGrow `json:"grow,omitempty"`
+}
+
+// MCPGrow describes a tool whose answer accumulates: the first call returns
+// some of the items, a later call returns those plus more.
+//
+// Scripting this with [MCPScript.Results] would mean writing every page out in
+// full, and the page is the thing under test — a wait that must not replay the
+// first page and must report exactly what the second one added.
+type MCPGrow struct {
+	// Field is the object key the items are returned under. Empty means
+	// "messages".
+	Field string `json:"field,omitempty"`
+	// Items are the items in the order they come into existence.
+	Items []json.RawMessage `json:"items,omitempty"`
+	// Counts is how many items are visible on each successive call: the
+	// first call shows Counts[0] of them, the second Counts[1], and so on,
+	// with the last entry repeating for ever. Empty means one more item per
+	// call.
+	Counts []int `json:"counts,omitempty"`
+}
+
+// pageAt renders the answer to call number n, counting from zero.
+func (g *MCPGrow) pageAt(n int) string {
+	field := g.Field
+	if field == "" {
+		field = "messages"
+	}
+
+	visible := n + 1
+	if len(g.Counts) > 0 {
+		if n < len(g.Counts) {
+			visible = g.Counts[n]
+		} else {
+			visible = g.Counts[len(g.Counts)-1]
+		}
+	}
+	visible = min(max(visible, 0), len(g.Items))
+
+	var b strings.Builder
+	b.WriteString(`{"`)
+	b.WriteString(field)
+	b.WriteString(`":[`)
+	for i, item := range g.Items[:visible] {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		b.Write(item)
+	}
+	b.WriteString(`]}`)
+	return b.String()
 }
 
 // DefaultMCPTool is the tool name a script with no tools advertises.
@@ -84,9 +139,17 @@ func NewMCPServer(script MCPScript) *mcpsdk.Server {
 	calls := 0
 	handler := func(_ context.Context, _ *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
 		mu.Lock()
-		res := scriptResult(script.Results, calls)
+		n := calls
 		calls++
 		mu.Unlock()
+
+		if script.Grow != nil {
+			return &mcpsdk.CallToolResult{
+				Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: script.Grow.pageAt(n)}},
+			}, nil
+		}
+
+		res := scriptResult(script.Results, n)
 
 		if res.Error != "" {
 			return nil, errors.New(res.Error)

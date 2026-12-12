@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -242,6 +243,22 @@ var fixtures = map[string]fixture{
 		files:      []string{"mcp-config"},
 		wantStdout: "ok, 2 condition(s)",
 	},
+	// The chat recipe is the one the new-only mode exists for, so it is run
+	// against a server whose message array really does grow between calls:
+	// two messages on the first poll (the baseline, reported as nothing),
+	// three from the second poll on. Exactly one match must come out.
+	"mcp-chat-new": {
+		setup:      growingMCP([]int{2, 3}),
+		wantNDJSON: true,
+		wantMatch:  true,
+	},
+	// The escalation recipe polls a page that does *not* change: the same
+	// message, every tick, which is what `seen_count >= 3` is counting.
+	"mcp-escalate": {
+		setup:      growingMCP([]int{1}),
+		wantNDJSON: true,
+		wantMatch:  true,
+	},
 }
 
 // fakeGH stands in for the `gh` CLI: a script printing a fixed JSON document,
@@ -398,6 +415,45 @@ func fakeMCP(t *testing.T, dir string) map[string]string {
 	return map[string]string{
 		"npx -y slack-mcp-server": filepath.Join(binDir, mcpFakeName) + " -script " + script,
 	}
+}
+
+// growingMCP stands up the fake MCP server with a message array that grows
+// between calls, which is the one behaviour the new-only recipes are about.
+// counts says how many of the messages are visible on each successive call,
+// the last entry repeating.
+func growingMCP(counts []int) func(*testing.T, string) map[string]string {
+	return func(t *testing.T, dir string) map[string]string {
+		t.Helper()
+		script := filepath.Join(dir, "mcp-grow.json")
+		body := `{
+  "server_name": "slack-mcp-server",
+  "tools": ["get_channel_history"],
+  "grow": {
+    "field": "messages",
+    "counts": [` + joinInts(counts) + `],
+    "items": [
+      {"user":"U024BE7LH","text":"disk full","ts":"1797003764.000200"},
+      {"user":"U024BE7LH","text":"disk full","ts":"1797003765.000300"},
+      {"user":"U024BE7LH","text":"disk full","ts":"1797003766.000400"}
+    ]
+  }
+}`
+		if err := os.WriteFile(script, []byte(body), 0o600); err != nil {
+			t.Fatalf("write mcp script: %v", err)
+		}
+		t.Setenv("SLACK_MCP_XOXP_TOKEN", "not-a-real-token")
+		return map[string]string{
+			"npx -y slack-mcp-server": filepath.Join(binDir, mcpFakeName) + " -script " + script,
+		}
+	}
+}
+
+func joinInts(ns []int) string {
+	out := make([]string, 0, len(ns))
+	for _, n := range ns {
+		out = append(out, strconv.Itoa(n))
+	}
+	return strings.Join(out, ",")
 }
 
 // --- the suite ------------------------------------------------------------

@@ -1,3 +1,3 @@
 2 problems in config:
-  conditions.ci: source "http" needs a matcher: one of regex, jq, css, jsonpath
-  conditions.ci.glob: glob is not a field of source "http"; http accepts css, extract, headers, interval, jq, jsonpath, method, negate, regex, send, status, timeout, token, url
+  conditions.ci: source "http" needs a matcher (one of regex, jq, css, jsonpath) or emit: new, which reports every item it has not seen before
+  conditions.ci.glob: glob is not a field of source "http"; http accepts css, cursor, emit, extract, fingerprint, fingerprint_cap, headers, interval, items, jq, jsonpath, key, method, negate, regex, send, status, timeout, token, url

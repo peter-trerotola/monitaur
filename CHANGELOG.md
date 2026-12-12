@@ -15,6 +15,120 @@ one.
 
 ## [Unreleased]
 
+## [2.1.0]
+
+**Stateful watching, and recurrence counts.** Polled sources can now answer
+"what is *new*?" and "how often has this happened?" — two questions that
+previously needed a wrapper script around monitaurus. The marquee example:
+`--fingerprint .text --jq '.seen_count >= 5'` turns **repetition itself** into
+a waitable event — *wake me when this has happened five times.*
+
+Every change is additive. No existing invocation behaves differently: `--emit
+all` is the default and is exactly what every earlier release did.
+
+### Added
+
+- **New-only delivery for polled sources** (`mcp`, `exec`, `http`, `grpc` —
+  anything that re-reads a snapshot each tick). Four flags, in the engine
+  rather than per source:
+
+  | Flag | Meaning |
+  | --- | --- |
+  | `--items JQ` | split one payload into items, e.g. `.messages[]` |
+  | `--key JQ` | an item's identity, e.g. `.id` |
+  | `--cursor JQ` | an item's orderable high-water mark, e.g. `.createdAt` |
+  | `--emit all\|new` | report everything (default), or only the unseen |
+
+  The first successful poll **establishes a baseline and emits nothing** —
+  starting a watch never replays a backlog — and says so with a `log` line
+  carrying `baseline_items`. Every later poll emits one `match` per new item,
+  in ascending cursor order, carrying the new `item_key` and `cursor` fields.
+  Matchers run per item when `--items` is set, and the item is the `payload`.
+
+  Same-cursor ties are handled exactly, by remembering the keys *at* the cursor
+  boundary only — so two messages sharing a timestamp are told apart without
+  the state growing with the length of the stream. Identity beats position: an
+  item whose key is in the boundary set never returns, whatever cursor it now
+  carries, which is what makes a tool that restates items with drifting
+  timestamps safe to poll. Within one poll, items sharing a key collapse to the
+  newest, carrying `dups_collapsed`.
+
+  The cursor is persisted in the `--run-id` state file, so a restart or a
+  reconnect resumes instead of re-baselining; without `--run-id` it lives in
+  memory for the life of the process. It advances *behind* each item as its
+  line is written, never ahead of one, which gives two guarantees:
+  `wait --emit new` emits **every** currently-new item — all of them, in order
+  — before exiting 0, so an agent re-arming a wait with the same `--run-id`
+  cannot lose an item between runs; and a `watch` killed mid-batch resumes at
+  the first item it did not deliver.
+
+- **Three ways to key a stream**, each a deliberate behaviour: `--key .id` (a
+  unique field) reports every real item once; `--key .text` (content) squashes
+  repeats, reporting once per distinct content; omitting `--key` uses the
+  item's whole content as its identity.
+
+- **Recurrence annotation.** `--fingerprint JQ` (or `--fingerprint auto`, which
+  counts by the item's key) counts how often each fingerprint has been
+  reported and annotates every emitted item with `fingerprint`, `seen_count`
+  (1 = first occurrence) and `first_seen`. The fields go into the item's own
+  payload as well as `extracted`, so the matcher language already in use can
+  select on them:
+
+  ```sh
+  --jq '.seen_count == 1'   # once ever
+  --jq '.seen_count >= 5'   # escalation: wake me on the fifth occurrence
+  ```
+
+  Counting **never** suppresses anything — occurrences a matcher rejects are
+  still counted, which is what makes a `>= 5` threshold arrive on the fifth
+  rather than never. It is bounded at `--fingerprint-cap` distinct fingerprints
+  (10,000 by default), evicting the least recently seen; an evicted fingerprint
+  that recurs restarts at `seen_count` 1, so a count is a lower bound and never
+  an overstatement, and emission is unaffected either way. Persisted with the
+  cursor.
+
+- **`--prove FILE` on `wait` and `watch`.** A wrong filter does not error — it
+  waits out the whole `--timeout` in silence, which is the most expensive
+  mistake monitaurus allows, and documentation alone has not stopped it.
+  `--prove` evaluates the matcher set against a sample *before* any source is
+  constructed or any credential resolved, and refuses to start with exit 2 if
+  it does not match, naming the filter and printing the `monitaurus match`
+  command that debugs it. The sample may be a whole payload or a single item;
+  with `--items` both shapes are tried.
+
+- New wire fields, all optional and additive: `item_key` and `cursor` on
+  `match`; `cursor` on the baseline `log` line; and the engine-owned
+  `extracted` keys `baseline_items`, `dups_collapsed`, `fingerprint`,
+  `seen_count` and `first_seen`. The state file gains a `cursors` map keyed by
+  condition name. A consumer that ignores unknown fields is unaffected, which
+  is the standing promise.
+
+### Changed
+
+- **The documentation leads with `mcp`.** It is the widest source — anything
+  with an MCP server is waitable through it, with no new source to write — and
+  it was buried at the bottom of the cookbook. It is now the first recipe, the
+  10-second demo in the README and on the docs site, the first row of the
+  source table, and the first one-liner in the agent skill.
+- The `mcp` section's "one tool call is one observation, and nothing is
+  remembered between ticks" caveat is replaced by the new-only guidance.
+  Server-side filtering is still preferred where a tool supports it (`since`,
+  `oldest`), with `--emit new` guarding the overlap.
+- `SKILL.md` opens with a hard rule against arming an unproven filter, and
+  teaches `--prove` as the mechanism that enforces it. It also documents the
+  two ways to consume a new-only stream: `watch` for a streaming consumer,
+  `wait` plus re-arm with the same `--run-id` for an agent harness.
+- A polling source no longer requires a matcher when `--emit new` is set: the
+  item being new is itself the event.
+
+### Migration
+
+**None.** Every flag is new, every wire field is additive, and `--emit all`
+remains the default. If you are landing here fresh: v2.0.0 replaced the
+hand-built `slack` source with the general `mcp` source, which reaches Slack —
+and every other service with an MCP server — through one surface. See
+[the cookbook](https://peter-trerotola.github.io/monitaurus/cookbook.html#wait-on-any-mcp-server).
+
 ## [2.0.0]
 
 The `mcp` source: wait on any Model Context Protocol server's tools. It

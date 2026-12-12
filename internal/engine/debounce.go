@@ -34,6 +34,27 @@ const (
 	MetaBatchID = "batch_id"
 )
 
+// Reserved keys the engine sets when a condition splits a polled payload into
+// items. They are engine-owned on the same terms as the batch keys above.
+const (
+	// MetaBaselineItems is how many items a first poll skipped, set on the
+	// log event that reports the baseline.
+	MetaBaselineItems = "baseline_items"
+	// MetaDupsCollapsed is how many same-key siblings within one poll this
+	// match stood in for. It is set only when there was at least one.
+	MetaDupsCollapsed = "dups_collapsed"
+	// MetaFingerprint identifies what recurred, when recurrence counting
+	// is on. It is also the name of the field written into the item's own
+	// payload, so a matcher can read it.
+	MetaFingerprint = "fingerprint"
+	// MetaSeenCount is how many times this fingerprint has been reported,
+	// counting this one: 1 is a first occurrence.
+	MetaSeenCount = "seen_count"
+	// MetaFirstSeen is the cursor value of this fingerprint's first
+	// occurrence.
+	MetaFirstSeen = "first_seen"
+)
+
 // Reserved keys the engine sets on an error event reporting a retryable
 // source failure.
 const (

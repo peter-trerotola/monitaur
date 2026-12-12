@@ -76,6 +76,14 @@ type Event struct {
 	Matched map[string]string `json:"matched,omitempty"`
 	// Extracted carries named values pulled out of the observation.
 	Extracted map[string]string `json:"extracted,omitempty"`
+	// ItemKey is the identity of the item this event reports, set when the
+	// condition splits a polled payload into items. It is what "already
+	// delivered" is decided on in --emit new mode.
+	ItemKey string `json:"item_key,omitempty"`
+	// Cursor is the orderable high-water mark extracted from this item,
+	// set when the condition declares a cursor expression. A consumer can
+	// read the newest value it processed from here.
+	Cursor string `json:"cursor,omitempty"`
 	// Payload is the observed body, as JSON when the body parsed as JSON
 	// and as a JSON string otherwise. It is truncated at the encoder's
 	// configured maximum size.

@@ -1,0 +1,9 @@
+# The item-streaming fields belong to a source that polls. A discrete source's
+# observation is already the event, so there is nothing to split or baseline.
+version: 1
+conditions:
+  log:
+    source: file
+    path: ./app.log
+    items: .messages[]
+    emit: new

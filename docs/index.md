@@ -6,18 +6,42 @@ title: Home
 # monitaurus
 
 **🦖 The dinosaur that eats everything and spits out only what you want.**
-monitaurus devours every event stream it can reach — http, files, commands,
-sse, websockets, grpc, MCP tools, github — and emits only the events that match, as
-NDJSON.
+monitaurus devours every event stream it can reach — **any MCP server's
+tools**, http, files, commands, sse, websockets, grpc, github — and emits only
+the events that match, as NDJSON.
 
 It is a single static Go binary that blocks until something happens in the
-outside world — an HTTP endpoint answers, a file grows a line, a stream pushes a
-message — and then reports what happened as one line. An agent pays for the
-answer instead of paying for a polling loop.
+outside world — someone replies in Slack, a Linear issue closes, an HTTP
+endpoint answers, a file grows a line — and then reports what happened as one
+line. An agent pays for the answer instead of paying for a polling loop.
+
+Anything with an **MCP server** — Slack, Linear, Jira, Sentry, Grafana,
+GitHub, Postgres, your own — is waitable without writing a source, which makes
+`mcp` the widest of the eight and usually the one you want.
 
 ## The 10-second demo
 
-Wait for a line to appear in a log file:
+Wait for the next message in a Slack channel, through the MCP server your
+agent already has configured. The first poll baselines the backlog, so nothing
+is replayed:
+
+```console
+$ monitaurus wait mcp --config-ref ~/.claude.json#slack \
+    --tool get_channel_history --args '{"channel_id":"C0123ABCD"}' \
+    --items '.messages[]' --key .ts --cursor .ts --emit new \
+    --timeout 4h
+{"event":"open","ts":"2026-12-12T05:02:44.610Z","condition":"default"}
+{"event":"match","ts":"2026-12-12T05:06:11.204Z","seq":1,"condition":"default","source":"mcp","target":"get_channel_history@slack-mcp-server","matched":{"default":"true"},"item_key":"1797003766.000400","cursor":"1797003766.000400","payload":{"user":"U024BE7LH","text":"ship it","ts":"1797003766.000400"}}
+{"event":"done","ts":"2026-12-12T05:06:11.204Z","exit_code":0,"reason":"matched"}
+$ echo $?
+0
+```
+
+No Slack app to create, no webhook to host, no dedupe wrapper to write — and
+the same four flags work against any tool that returns a list.
+[The recipe]({{ "/cookbook.html#watch-a-chat-for-new-messages-only" | relative_url }}).
+
+Or wait for a line to appear in a log file:
 
 ```console
 $ monitaurus wait file --path /tmp/app.log --regex 'ERROR' --timeout 10m
@@ -80,7 +104,8 @@ hook that refuses hand-rolled polling loops — lives in
   with the output each one produces. Every recipe here is executed by the test
   suite, so none of them can quietly stop working.
 - **[Wire format](schema.md)** — the full event envelope field reference, the
-  exit-code contract, `--ack` replay semantics, debounce and dedup.
+  exit-code contract, `--ack` replay semantics, debounce, dedup, and the
+  new-only delivery rules.
 - **[Credentials and secrets](security.md)** — why no credential is ever an argv
   element, the credential reference schemes, and what redaction covers.
 
@@ -88,13 +113,13 @@ hook that refuses hand-rolled polling loops — lives in
 
 | Source | Target |
 | --- | --- |
+| **`mcp`** | **`tool@server`, called each `--interval` — any MCP server** |
 | `file` | path, directory or `**` glob |
 | `exec` | command line, re-run each `--interval` |
 | `http` | URL, polled each `--interval` |
 | `sse` | event-stream URL |
 | `ws` | `ws`/`wss` URL |
 | `grpc` | `addr` plus `pkg.Service/Method` |
-| `mcp` | `tool@server`, called each `--interval` |
 | `github` | `owner/name` plus an event |
 
 `monitaurus sources` prints the same list as JSON, generated from the flag

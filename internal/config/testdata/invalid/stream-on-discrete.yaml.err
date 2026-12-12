@@ -1,0 +1,3 @@
+2 problems in config:
+  conditions.log.emit: emit is not a field of source "file"; file accepts extract, glob, interval, jq, jsonpath, negate, path, regex, timeout
+  conditions.log.items: items is not a field of source "file"; file accepts extract, glob, interval, jq, jsonpath, negate, path, regex, timeout

@@ -69,3 +69,7 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Fine-grained PAT (contents:write on homebrew-monitaurus and
+          # scoop-monitaurus). When the secret is unset this resolves to "",
+          # and goreleaser's skip_upload template skips the tap/bucket push.
+          TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}

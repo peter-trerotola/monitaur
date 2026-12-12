@@ -33,6 +33,28 @@ pipeline:
 
 `make help` lists them all.
 
+## Release publishing: the Homebrew tap and Scoop bucket
+
+Tagged releases publish the Homebrew cask to
+[`peter-trerotola/homebrew-monitaurus`](https://github.com/peter-trerotola/homebrew-monitaurus)
+(`Casks/monitaurus.rb` on `master`) and the Scoop manifest to
+[`peter-trerotola/scoop-monitaurus`](https://github.com/peter-trerotola/scoop-monitaurus)
+(`bucket/monitaurus.json` on `master`). The workflow's default `GITHUB_TOKEN`
+cannot push cross-repo, so this requires the `TAP_GITHUB_TOKEN` repository
+secret. When the secret is unset, goreleaser's `skip_upload` template resolves
+to `true` and the release completes without touching the tap or bucket —
+harmless, but the tap goes stale.
+
+One-time setup (repo admin):
+
+1. Create a fine-grained GitHub PAT scoped to the `homebrew-monitaurus` and
+   `scoop-monitaurus` repositories with **Contents: read and write**
+   permission (no other permissions needed).
+2. `gh secret set TAP_GITHUB_TOKEN --repo peter-trerotola/monitaurus`
+
+That is the only manual step; every release thereafter updates both channels
+automatically.
+
 ## Architecture: one package, one job, frozen contracts
 
 monitaurus is built so that a change can be reasoned about — and reviewed — one

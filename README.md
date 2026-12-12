@@ -59,8 +59,12 @@ monitaurus version
 Other channels, all built by the release pipeline:
 
 ```sh
-# Homebrew (available at v1.0 — the tap is published with the first release)
-brew install peter-trerotola/monitaurus/monitaurus
+# Homebrew (a cask: the binary is unsigned, so the cask clears the
+# quarantine flag after staging)
+brew tap peter-trerotola/monitaurus
+brew install --cask monitaurus
+# later upgrades:
+brew upgrade --cask monitaurus
 
 # Docker (available at v1.0)
 docker run --rm ghcr.io/peter-trerotola/monitaurus:latest version

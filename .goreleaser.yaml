@@ -105,30 +105,41 @@ nfpms:
       - src: README.md
         dst: /usr/share/doc/monitaurus/README.md
 
-brews:
+# A cask (not a formula): the tap serves Casks/monitaurus.rb, installing the
+# prebuilt universal binary. The binary is unsigned/unnotarized, so the cask
+# drops the quarantine flag after staging (see hooks below).
+homebrew_casks:
   - name: monitaurus
     ids:
       - default
     repository:
       owner: peter-trerotola
       name: homebrew-monitaurus
-      branch: main
-      token: "{{ .Env.GITHUB_TOKEN }}"
+      branch: master
+      # A fine-grained PAT with contents:write on the tap repo. The workflow's
+      # default GITHUB_TOKEN is scoped to this repository only, so it cannot
+      # push cross-repo. Until TAP_GITHUB_TOKEN is set as a repo secret,
+      # skip_upload resolves to true and the release skips the tap harmlessly.
+      token: '{{ envOrDefault "TAP_GITHUB_TOKEN" "" }}'
     commit_author:
       name: monitaurus-bot
       email: peter.trerotola@gmail.com
     commit_msg_template: "chore(brew): monitaurus {{ .Tag }}"
-    directory: Formula
+    directory: Casks
+    binaries:
+      - monitaurus
     homepage: https://github.com/peter-trerotola/monitaurus
-    description: Wait for external events without burning agent tokens
+    description: Eats every event stream, spits out only what you want - token-free event waiting for AI agents
     license: MIT
-    # The tap repository has to exist before a release can push to it, and the
-    # workflow's default GITHUB_TOKEN is scoped to this repository only, so a
-    # cross-repo push would fail the whole release.
-    # flip to auto + add TAP_GITHUB_TOKEN once the tap/bucket repos have a PAT
-    skip_upload: "true"
-    test: |
-      system "#{bin}/monitaurus", "version"
+    skip_upload: '{{ if envOrDefault "TAP_GITHUB_TOKEN" "" }}false{{ else }}true{{ end }}'
+    # The binary is a universal static build, but it is not yet signed or
+    # notarized, so Gatekeeper would block the first run. The release
+    # checksum is the integrity guarantee; drop the quarantine flag after
+    # staging (rendered as a postflight block in the cask).
+    hooks:
+      post:
+        install_steps: |
+          run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/monitaurus"], must_succeed: false
 
 scoops:
   - name: monitaurus
@@ -137,8 +148,11 @@ scoops:
     repository:
       owner: peter-trerotola
       name: scoop-monitaurus
-      branch: main
-      token: "{{ .Env.GITHUB_TOKEN }}"
+      branch: master
+      # Same cross-repo constraint as the Homebrew tap above: the bucket
+      # needs the fine-grained PAT; without it the upload is skipped.
+      token: '{{ envOrDefault "TAP_GITHUB_TOKEN" "" }}'
+    directory: bucket
     commit_author:
       name: monitaurus-bot
       email: peter.trerotola@gmail.com
@@ -146,9 +160,7 @@ scoops:
     homepage: https://github.com/peter-trerotola/monitaurus
     description: Wait for external events without burning agent tokens
     license: MIT
-    # Same cross-repo constraint as the Homebrew tap above.
-    # flip to auto + add TAP_GITHUB_TOKEN once the tap/bucket repos have a PAT
-    skip_upload: "true"
+    skip_upload: '{{ if envOrDefault "TAP_GITHUB_TOKEN" "" }}false{{ else }}true{{ end }}'
 
 dockers:
   - id: monitaurus-amd64
@@ -216,5 +228,7 @@ release:
     or with
     `docker run --rm ghcr.io/peter-trerotola/monitaurus:{{ .Version }} version`.
 
-    The Homebrew tap and Scoop bucket land once their repositories are
-    published.
+    On macOS: `brew tap peter-trerotola/monitaurus && brew install --cask monitaurus`
+    (or `brew upgrade --cask monitaurus`). On Windows:
+    `scoop bucket add monitaurus https://github.com/peter-trerotola/scoop-monitaurus`
+    then `scoop install monitaurus`.

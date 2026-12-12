@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/peter-trerotola/monitaurus/internal/config"
+	"github.com/peter-trerotola/monitaurus/internal/engine"
 	"github.com/peter-trerotola/monitaurus/internal/secret"
 	"github.com/peter-trerotola/monitaurus/internal/source"
 	"github.com/peter-trerotola/monitaurus/internal/source/ghsrc"
@@ -1386,6 +1387,16 @@ func TestGitHubSubcommandReachesTheSourceConstructor(t *testing.T) {
 // validates against. That package may not import a source — resolution and the
 // config surface stay independent — so the lists are duplicated there, and
 // this is the test that keeps the duplicates honest.
+// emitModeNames renders the engine's own emit modes, so the config enum and
+// the engine cannot drift apart.
+func emitModeNames() []string {
+	out := make([]string, 0, len(engine.EmitModes()))
+	for _, m := range engine.EmitModes() {
+		out = append(out, string(m))
+	}
+	return out
+}
+
 func TestConfigEnumsMatchTheSourcePackages(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1410,6 +1421,11 @@ func TestConfigEnumsMatchTheSourcePackages(t *testing.T) {
 			name: "github transports",
 			got:  config.GitHubTransports,
 			want: []string{string(ghsrc.TransportAuto), string(ghsrc.TransportGH), string(ghsrc.TransportREST)},
+		},
+		{
+			name: "emit modes",
+			got:  config.EmitModes,
+			want: emitModeNames(),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

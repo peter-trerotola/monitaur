@@ -56,6 +56,8 @@ and names the replacement. See
 | `target` | string | `match` | The specific thing observed: the file path, the command line, the URL, the channel. |
 | `matched` | object | `match` | Which conditions this observation satisfied, as condition name → `"true"`. A single-condition run reports `{"default":"true"}`. |
 | `extracted` | object | `match`, `error` | Named values pulled out of the observation by `--extract`, plus the engine-owned keys below. All values are strings. |
+| `item_key` | string | `match` | The identity of the item this event reports, when the condition splits a polled payload into items (`--items`/`--key`). It is what "already delivered" is decided on. |
+| `cursor` | string | `match`, `log` | The orderable high-water mark `--cursor` extracted from this item. On the baseline `log` line, the mark the first poll established. |
 | `payload` | any | `match` | The observed body: the parsed JSON when the body was JSON, a JSON string otherwise. Omitted for a body-less observation, and replaced by a truncation marker past the payload ceiling. |
 | `message` | string | `log`, `error` | Human-readable diagnostic text. |
 | `exit_code` | number | `done` | The process exit status. Always emitted on `done`, including the value `0`. |
@@ -76,6 +78,11 @@ overwritten, and their meaning is part of the contract.
 | `retry_in_ms` | `error` | The same delay in whole milliseconds. |
 | `status` | `match` | Set by `--status`: the HTTP status (or process exit code) the matcher saw. |
 | `target` | `match` | Set by `--glob`: the observation target the glob matched. |
+| `baseline_items` | `log` | How many items a first poll skipped, on the baseline line `--emit new` writes. |
+| `dups_collapsed` | `match` | How many same-key siblings within one poll this match stood in for. Set only when there was at least one. |
+| `fingerprint` | `match` | What recurred, when `--fingerprint` is on. Also written into the item's own payload. |
+| `seen_count` | `match` | How many times this fingerprint has been reported, counting this one. `1` is a first occurrence. |
+| `first_seen` | `match` | The cursor value of this fingerprint's first occurrence. |
 
 ### The `mcp` source's payload
 
@@ -242,6 +249,102 @@ is re-checked only after every event in the batch has been written, so
 `--count` can be overshot by at most one batch. Debounce windows are measured
 on the engine's clock; it never sleeps outside them.
 
+## New-only delivery
+
+A source that **polls** re-reads a snapshot every tick: a chat tool returns the
+last fifty messages, `gh run list` returns the last runs. Four flags turn that
+snapshot into a stream of items and report only the ones not seen before. They
+apply to every polled source — `mcp`, `exec`, `http`, `grpc` — and are refused
+on a discrete source, whose observation is already the event.
+
+| Flag | Meaning | Default |
+| --- | --- | --- |
+| `--items JQ` | split one payload into items, e.g. `.messages[]` | the whole payload is one item |
+| `--key JQ` | an item's identity, e.g. `.id` | a digest of the item's own content |
+| `--cursor JQ` | an item's orderable position, e.g. `.createdAt` | none; identity alone decides |
+| `--emit all\|new` | report everything, or only the unseen | `all` — exactly the behaviour of every earlier release |
+
+`--emit all` is the default and nothing about it changed, so every existing
+invocation behaves identically. With `--emit new`:
+
+1. **The first successful poll establishes a baseline and emits nothing.** It
+   records the highest cursor value and the keys *at* that value, and says so
+   on stderr with a `log` line carrying `baseline_items`. Starting a watch
+   therefore never replays history.
+2. **Every later poll emits one `match` per new item**, in ascending cursor
+   order, each carrying `item_key` and `cursor`. When `--items` is set the
+   matchers run per item, and the item — not the page — is the `payload`.
+3. **An item is new unless it is known.** Two rules decide, and the first wins:
+   an item whose key is in the boundary set has been delivered already and is
+   never delivered again, *whatever cursor it now carries* (a tool that
+   restates an item with a drifting or even later timestamp is common, and "I
+   already sent this" is the more trustworthy statement); otherwise anything at
+   or above the high-water mark is new, and anything below it is history.
+4. **Same-cursor ties are handled exactly.** Only the keys at the cursor
+   boundary are remembered, so two messages sharing a timestamp are told apart
+   without the state growing with the length of the stream. Items below the
+   mark need no bookkeeping at all.
+5. **Within one poll, items sharing a key collapse to one** — the newest —
+   carrying `dups_collapsed`. With `--key .id` this never triggers; with a
+   content key such as `--key .text` it is the point, and ten identical
+   messages in one poll become one `match` saying so.
+
+### What the state holds
+
+The cursor lives in the `--run-id` state file beside the delivery cursor, so a
+restart resumes rather than re-baselining:
+
+```json
+{"version":1,"run_id":"chat-C0123ABCD","last_seq":3,"acked":3,
+ "cursors":{"default":{"baselined":true,"value":"1797003766.000400","keys":["1797003766.000400"]}},
+ "updated_at":"2026-12-12T05:06:11.204Z"}
+```
+
+**Without `--run-id` the cursor is in memory for the life of the process.** A
+watch that is never restarted is unaffected; a run that means to be resumed
+needs `--run-id`, and `--resumable` if it may time out first — a non-resumable
+run deletes its state on timeout, cursor included.
+
+### The ordering guarantee
+
+The cursor advances *behind* each item as its `match` line is written, never
+ahead of one. Two consequences, both deliberate:
+
+- `wait --emit new` emits **every** currently-new item — all of them, in cursor
+  order — and only then exits 0. One wake-up reports the whole batch, never
+  just the first of it.
+- A `watch` killed halfway through a batch resumes at the first item it did not
+  deliver. Combined with the checkpoint-before-print rule above, the guarantee
+  is the same at-least-once: a crash costs a duplicate, never a lost item.
+
+An item the matchers *decline* is accounted for too, so a narrow filter does
+not hold the stream back, and a declined item is not offered again.
+
+### Recurrence counting
+
+`--fingerprint JQ` (or `--fingerprint auto`, which counts by the item's key)
+turns on recurrence counting. Every reported item then carries `fingerprint`,
+`seen_count` and `first_seen` in `extracted` — *and* as fields inside the item
+payload, which is what lets a matcher select on them:
+
+```sh
+--jq '.seen_count == 1'   # once ever
+--jq '.seen_count >= 5'   # wake me when it has happened five times
+```
+
+Counting **never** suppresses anything; it annotates. Occurrences a matcher
+rejects are still counted, which is what makes a `>= 5` threshold arrive on the
+fifth occurrence rather than never. The counter is bounded at
+`--fingerprint-cap` distinct fingerprints (10,000 by default), evicting the
+least recently seen; an evicted fingerprint that recurs restarts at
+`seen_count` 1, so a count is a lower bound and never an overstatement.
+Emission is unaffected either way. A baselined item is not a counted
+occurrence: the first *reported* occurrence is 1.
+
+A payload that already had a field called `fingerprint`, `seen_count` or
+`first_seen` has it overwritten. That is the documented price of asking for the
+annotation, which is why it is opt-in.
+
 ## Within-run dedupe
 
 Independently of the state store, the engine can suppress an observation it
@@ -253,6 +356,19 @@ This is a sliding in-memory window, complementary to the permanent across-run
 dedupe above: the store is consulted first. It is engine-level machinery with
 no `wait`/`watch` flag of its own in this build — the state store's permanent
 dedupe is what a CLI run gets.
+
+## Refusing to start: `--prove`
+
+A wrong matcher does not produce an error — it produces silence for the whole
+`--timeout`, which is indistinguishable from the event never happening. `--prove
+FILE` makes the rehearsal part of arming the run: the matcher set is evaluated
+against the sample *before* any source is constructed or any credential
+resolved, and a set that does not match refuses to start with **exit 2**.
+
+The sample may be a whole payload or a single item; with `--items` set the
+matchers are tried against the sample and against each item it splits into, and
+matching either is enough. The evaluation is the same one `monitaurus match`
+performs, so a filter that proves here behaves identically at run time.
 
 ## Conditions, counts and modes
 

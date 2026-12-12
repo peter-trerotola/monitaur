@@ -1,4 +1,4 @@
 3 problems in config:
-  conditions.ci: source "exec" needs a matcher: one of regex, jq, jsonpath
+  conditions.ci: source "exec" needs a matcher (one of regex, jq, jsonpath) or emit: new, which reports every item it has not seen before
   conditions.ci.extract: extract reads from a matcher, but this condition has none
   conditions.ci.negate: negate inverts a matcher, but this condition has none

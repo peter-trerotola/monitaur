@@ -1,3 +1,3 @@
 2 problems in config:
-  conditions.ci.extras: unknown field; a condition accepts addr, args, cmd, config_ref, css, env, event, extract, glob, headers, interval, jq, jsonpath, method, mode, negate, path, ping_interval, pr, proto, reflection, regex, repo, request, send, server_cmd, source, status, timeout, token, tool, transport, url, workflow
+  conditions.ci.extras: unknown field; a condition accepts addr, args, cmd, config_ref, css, cursor, emit, env, event, extract, fingerprint, fingerprint_cap, glob, headers, interval, items, jq, jsonpath, key, method, mode, negate, path, ping_interval, pr, proto, reflection, regex, repo, request, send, server_cmd, source, status, timeout, token, tool, transport, url, workflow
   defaults.intervall: unknown field; defaults accepts debounce, interval, keepalive, max_payload, mode, timeout

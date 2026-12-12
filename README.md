@@ -1,9 +1,9 @@
 # monitaurus
 
 **🦖 The dinosaur that eats everything and spits out only what you want.**
-monitaurus devours every event stream it can reach — http, files, commands,
-sse, websockets, grpc, MCP tools, github — and emits only the events that match, as
-NDJSON.
+monitaurus devours every event stream it can reach — **any MCP server's tools**,
+http, files, commands, sse, websockets, grpc, github — and emits only the
+events that match, as NDJSON.
 
 [![CI](https://github.com/peter-trerotola/monitaurus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/peter-trerotola/monitaurus/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/peter-trerotola/monitaurus.svg)](https://pkg.go.dev/github.com/peter-trerotola/monitaurus)
@@ -13,13 +13,38 @@ NDJSON.
 Wait for external events without burning agent tokens.
 
 `monitaurus` is a single-binary Go CLI that blocks until something happens in
-the outside world — an HTTP endpoint answers, a file grows a line, a stream
-pushes a message — and then reports what happened as one NDJSON event. An
-agent pays for the answer instead of paying for a polling loop.
+the outside world — someone replies in Slack, a Linear issue closes, an HTTP
+endpoint answers, a file grows a line — and then reports what happened as one
+NDJSON event. An agent pays for the answer instead of paying for a polling
+loop.
+
+Anything with an **MCP server** — Slack, Linear, Jira, Sentry, Grafana,
+GitHub, Postgres, your own — is waitable without writing a source, which makes
+`mcp` the widest of the eight and usually the one you want.
 
 ## The 10-second demo
 
-Wait for a line to appear in a log file:
+Wait for the next message in a Slack channel, through the MCP server your
+agent already has configured. The first poll baselines the backlog, so nothing
+is replayed; the next new message ends the wait:
+
+```console
+$ monitaurus wait mcp --config-ref ~/.claude.json#slack \
+    --tool get_channel_history --args '{"channel_id":"C0123ABCD"}' \
+    --items '.messages[]' --key .ts --cursor .ts --emit new \
+    --timeout 4h
+{"event":"open","ts":"2026-12-12T05:02:44.610Z","condition":"default"}
+{"event":"match","ts":"2026-12-12T05:06:11.204Z","seq":1,"condition":"default","source":"mcp","target":"get_channel_history@slack-mcp-server","matched":{"default":"true"},"item_key":"1797003766.000400","cursor":"1797003766.000400","payload":{"user":"U024BE7LH","text":"ship it","ts":"1797003766.000400"}}
+{"event":"done","ts":"2026-12-12T05:06:11.204Z","exit_code":0,"reason":"matched"}
+$ echo $?
+0
+```
+
+No Slack app to create, no webhook to host, no dedupe wrapper to write. The
+same four flags work against any tool that returns a list — see
+[the cookbook](docs/cookbook.md#watch-a-chat-for-new-messages-only).
+
+Or wait for a line to appear in a log file:
 
 ```console
 $ monitaurus wait file --path /tmp/app.log --regex 'ERROR' --timeout 10m
@@ -152,17 +177,42 @@ condition.
 
 | Source | Target | `--regex` | `--jq` | `--jsonpath` | `--css` | `--glob` | `--status` | Matcher optional |
 | --- | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| `mcp` | `tool@server`, called each `--interval` | yes | yes | yes | — | — | — | with `--emit new` |
 | `file` | path, directory or `**` glob | yes | yes | yes | — | yes | — | yes |
-| `exec` | command line, re-run each `--interval` | yes | yes | yes | — | — | — | no |
-| `http` | URL, polled each `--interval` | yes | yes | yes | yes | — | yes | no |
+| `exec` | command line, re-run each `--interval` | yes | yes | yes | — | — | — | with `--emit new` |
+| `http` | URL, polled each `--interval` | yes | yes | yes | yes | — | yes | with `--emit new` |
 | `sse` | event-stream URL | yes | yes | yes | — | — | — | yes |
 | `ws` | `ws`/`wss` URL | yes | yes | yes | — | — | — | yes |
-| `grpc` | `addr` plus `pkg.Service/Method` | yes | yes | yes | — | — | — | no |
-| `mcp` | `tool@server`, called each `--interval` | yes | yes | yes | — | — | — | no |
+| `grpc` | `addr` plus `pkg.Service/Method` | yes | yes | yes | — | — | — | with `--emit new` |
 | `github` | `owner/name` plus an event | yes | yes | yes | — | — | — | yes |
 
 `monitaurus sources` prints this as JSON, generated from the flag definitions
 themselves, and is the authority if this table and the binary ever disagree.
+
+### Polled sources can be stateful
+
+A source that *polls* re-reads the same snapshot every tick, so "what is new"
+is a question monitaurus answers rather than one you wrap it in a script to
+answer:
+
+```sh
+--items '.messages[]'   # split one payload into the items worth reporting
+--key .id               # which field says two polls saw the same item
+--cursor .createdAt     # which field orders them (and bounds the state kept)
+--emit new              # baseline on the first poll, then report only the unseen
+--fingerprint .text     # count recurrences: wake me on the 5th occurrence
+```
+
+The cursor is persisted with `--run-id`, so a reconnect resumes instead of
+replaying, and `wait --emit new` reports *every* currently-new item before it
+exits — which is what makes an agent's re-arm loop lossless. Full semantics:
+[the wire format](docs/schema.md#new-only-delivery).
+
+### Prove a filter before you arm it
+
+A wrong matcher does not error: it waits forever. `monitaurus match` answers
+against a sample now, and `--prove sample.json` refuses to start a `wait` whose
+matchers do not match a real sample — the mechanism, not just the advice.
 Sources carry their own flags too — `--token`/`--header` for `http`, `sse` and
 `ws`, `--send`/`--ping-interval` for `ws`, `--method`/`--mode`/`--reflection`
 for `grpc`, `--event`/`--pr`/`--transport` for `github`,

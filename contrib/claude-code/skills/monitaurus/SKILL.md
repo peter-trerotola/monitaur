@@ -11,16 +11,34 @@ anyway. Run `monitaurus wait` as a **background Bash** command instead: it
 blocks as a subprocess costing zero tokens, and the harness wakes you when
 it exits.
 
+> ## ⛔ NEVER start a wait with an unproven filter
+>
+> **A wrong filter does not error. It waits forever**, then reports a timeout
+> that looks exactly like the event never happening. You will have burned the
+> whole `--timeout` learning nothing.
+>
+> Prove it first, with `monitaurus match` against a real sample — or let the
+> binary enforce it: **`--prove sample.json` refuses to start** a wait whose
+> matchers do not match the sample (exit 2, naming the filter). Save one
+> sample, pass `--prove`, and the wait *physically cannot* arm with a filter
+> that never matched real data.
+>
+> **No exceptions** for any non-trivial filter. The only filter that needs no
+> proof is a fixed string you can already see in a sample in front of you.
+
 ## The pattern
 
-0. **Prove the filter before you wait — always.** An untested matcher is the
-   #1 real-world failure: the wait sits silent for the whole `--timeout`,
-   and you discover the filter was wrong only when it expires. Before any
-   `wait`, run the same matcher flags through `monitaurus match` against a
-   sample that SHOULD match (and, when cheap, one that shouldn't) and
-   require exit 0 before proceeding — see "Test your filter first" below.
-   Skip this only when the filter is trivially literal (a fixed string you
-   can see in a sample you already have).
+0. **Prove the filter — always.** Get one sample (run the probe once, curl the
+   endpoint once, take a line from the log), then either:
+
+   ```
+   monitaurus match --jq '.state == "done"' --input sample.json   # exit 0 = proven
+   ```
+
+   or pass `--prove sample.json` to the wait itself and let it refuse. When the
+   matching case has not happened yet (waiting for `state=="done"` while it is
+   `"running"`), hand-write the expected payload and prove against that — then
+   prove the *current* payload does **not** match, which catches inverted logic.
 
 1. Optionally record the wait so the Stop hook keeps the turn alive:
 
@@ -31,7 +49,7 @@ it exits.
 2. Start the wait with `run_in_background: true` on the Bash tool:
 
    ```
-   monitaurus wait http --url https://api.example.com/status --jq '.state == "done"' --interval 15s --timeout 30m
+   monitaurus wait http --url https://api.example.com/status --jq '.state == "done"' --prove sample.json --interval 15s --timeout 30m
    ```
 
 3. When it exits, branch on the exit code, then parse the **last stdout
@@ -43,7 +61,7 @@ it exits.
    | 3 | source fatal (bad auth, missing repo/path) | fix the command, don't retry blindly |
    | 75 | resumable timeout | rerun with the same `--run-id` to continue |
    | 124 | timeout, no match | report that the event never happened |
-   | 2 | your flags/config were wrong | read stderr, fix the invocation |
+   | 2 | your flags/config were wrong, or `--prove` refused | read stderr, fix the filter |
 
 4. Acknowledge so the Stop hook releases the turn:
 
@@ -51,18 +69,124 @@ it exits.
    monitaurus hook ack --run-id deploy-done
    ```
 
+## Wait on any MCP server — start here
+
+The `mcp` source is the widest one and usually the right answer: it calls a
+tool on any MCP server every `--interval` and treats the result as an
+observation. If a service has an MCP server — Slack, Linear, Jira, Sentry,
+Grafana, GitHub, Postgres — you can wait on it with no new source and no
+webhook. Name the server one of three ways:
+
+```
+--config-ref ~/.claude.json#linear           # reuse a server you already have (shortest)
+--server-cmd 'npx -y linear-mcp-server'      # start it locally, speak stdio
+--url https://mcp.example.com/mcp            # a streamable-http endpoint
+```
+
+`--config-ref <file>#<server>` reads the entry out of `~/.claude.json`, a
+project's `.mcp.json` or `~/.cursor/mcp.json`, so the command and its
+environment are not described twice. One exception, stated plainly rather than
+failed later: a **claude.ai remote connector** cannot be waited on, because it
+authenticates with an interactive OAuth flow. Use a local server or a
+token-authenticated endpoint for that service instead.
+
+The payload is the tool's `structuredContent`, or its text when that is JSON —
+so write `--jq` against the tool's documented output. A tool that reports
+failure is a match, not an error; the matcher decides. A missing tool, bad
+`--args` or a twice-refused credential ends the run (exit 3) and the message
+says which.
+
+**Prove the filter first** (⛔ above): run the tool once by hand, save the
+result, `monitaurus match --jq '…' < result.json`, or pass `--prove`.
+
+## New items only, statefully
+
+A polled source re-reads the same snapshot every tick, so a chat tool returns
+the same last-50 messages forever. **Do not write a dedupe wrapper
+script — these flags replace it:**
+
+```
+monitaurus wait mcp --config-ref ~/.claude.json#slack \
+  --tool get_channel_history --args '{"channel_id":"C0123ABCD"}' \
+  --items '.messages[]' --key .ts --cursor .ts --emit new \
+  --run-id chat-C0123ABCD --resumable --timeout 4h
+```
+
+| Flag | Says |
+| --- | --- |
+| `--items JQ` | what one item is (`.messages[]`); absent = the whole payload is one item |
+| `--key JQ` | which field identifies an item (`.id`, `.ts`) |
+| `--cursor JQ` | which field orders them (`.createdAt`); bounds the state kept |
+| `--emit new` | baseline on the first poll, then report only unseen items |
+
+The first poll reports **nothing** — it baselines, so you never replay a
+backlog — and says so with a `log` line carrying `baseline_items`. Each match
+then carries `item_key` and `cursor`. `--emit all` is the default, so nothing
+changes unless you ask.
+
+**Two ways to consume it, both first-class:**
+
+- **`watch … --emit new`** — for a *streaming consumer*. The process stays open
+  and each new item arrives as a line as it happens. With `--run-id`, a
+  reconnect keeps the cursor instead of replaying.
+- **`wait … --emit new` + re-arm** — for *you*, the agent harness. It exits 0 on
+  the first genuinely-new item, which wakes you; re-arm it with the **same
+  `--run-id`** and it continues from exactly where it stopped. **Guarantee: one
+  wake reports every item that is currently new** — if three arrived while you
+  were away you get all three, in cursor order, then exit 0. Nothing is lost
+  between an exit and the next re-arm.
+
+**Three ways to key a stream** — this is the definition of "the same thing":
+
+| `--key` | Behaviour | Use when |
+| --- | --- | --- |
+| `.id` / `.ts` (unique) | every real item reported once | the usual case |
+| `.text` (content) | identical content reported once — repeats squashed, `dups_collapsed` says how many | the source repeats itself and you want the event, not the noise |
+| omitted | the item's whole content is its identity | no obvious id field |
+
+⛔ An unproven filter is *extra* silent here: the cursor advances past items
+your matcher declined, so a wrong `--jq` discards messages quietly. Prove it.
+
+## Wake me when it has happened N times
+
+`--fingerprint` counts recurrences and annotates every reported item with
+`fingerprint`, `seen_count` (1 = first occurrence) and `first_seen`. The fields
+go *into* the item, so the matcher you already use selects on them:
+
+```
+--fingerprint .text --jq '.seen_count == 1'   # once ever: tell me the first time only
+--fingerprint .text --jq '.seen_count >= 5'   # escalation: tell me once it has happened 5×
+```
+
+Counting never suppresses anything — occurrences your matcher rejects are still
+counted, which is why `>= 5` arrives on the fifth. It is bounded
+(`--fingerprint-cap`, 10k default); an evicted fingerprint restarts at 1, so a
+count is a lower bound. Persisted with `--run-id`.
+
+## One-liners per source
+
+```
+monitaurus wait mcp --config-ref ~/.claude.json#slack --tool get_channel_history --args '{"channel_id":"C0123ABCD"}' --items '.messages[]' --key .ts --cursor .ts --emit new --timeout 1h
+monitaurus wait mcp --server-cmd 'npx -y linear-mcp-server' --env LINEAR_API_KEY=env:LINEAR_API_KEY --tool list_issues --args '{"query":"ENG-4821"}' --jq 'any(.issues[]?; .state.name == "Done")' --timeout 2h
+monitaurus wait github --repo acme/api --event checks --pr 42 --timeout 20m
+monitaurus wait exec --cmd 'gh pr checks 42 --json state' --jq 'all(.[]; .state=="SUCCESS")' --interval 30s
+monitaurus wait file --path server.log --regex 'ERROR|panic' --timeout 10m
+monitaurus wait http --url https://api.example.com/status --jq '.state == "done"' --interval 15s
+monitaurus wait sse --url https://ntfy.sh/mytopic/sse --regex deployed --timeout 1h
+monitaurus wait ws --url wss://events.example.com/feed --send '{"op":"subscribe"}' --jq '.type=="alert"'
+monitaurus watch file --path app.log --regex ERROR
+```
+
+`watch` streams every match until stopped; `wait` exits on the first (or
+`--count N`).
+
+> The `slack` source was removed in v2. `monitaurus wait slack` now exits 2 and
+> points at the `mcp` source above.
+
 ## Test your filter first
 
-**This is step 0, not a nicety.** A wrong `--jq` or `--regex` costs you the
-entire timeout before you find out — the wait doesn't error, it just never
-matches. Get one sample of the payload (run the probe command once, curl the
-endpoint once, take a line from the log) and prove the filter against it:
-`match` takes the same matcher flags as `wait` and answers immediately. A
-filter that has never printed `"matched":true` against a real sample does not
-go into a `wait`. When the matching case hasn't happened yet (e.g. waiting
-for `state=="done"` while it's `"running"`), prove the filter against a
-hand-constructed sample of the expected payload shape — and prove the
-current payload does NOT match, which catches inverted logic too.
+`match` takes the same matcher flags as `wait` and answers immediately, so a
+proved filter pastes into the wait unchanged:
 
 ```
 monitaurus match --jq '.state == "done"' --extract version=.version
@@ -77,55 +201,7 @@ The sample body comes from stdin or `--input FILE`, so piping works:
 
 One verdict line goes to stdout — `{"matched":true,"extracted":{…}}` — and the
 exit code is the answer: **0 matched, 1 did not match, 2 the pattern would not
-compile** (the message says which one and why). Paste the filter that printed
-`"matched":true` straight into your `wait`.
-
-## One-liners per source
-
-```
-monitaurus wait file --path server.log --regex 'ERROR|panic' --timeout 10m
-monitaurus wait exec --cmd 'gh pr checks 42 --json state' --jq '.[] | select(.state=="FAILURE")' --interval 30s
-monitaurus wait github --repo acme/api --event checks --pr 42 --timeout 20m
-monitaurus wait sse --url https://ntfy.sh/mytopic/sse --regex deployed --timeout 1h
-monitaurus wait ws --url wss://events.example.com/feed --send '{"op":"subscribe"}' --jq '.type=="alert"'
-monitaurus wait mcp --server-cmd 'npx -y slack-mcp-server' --env SLACK_MCP_XOXP_TOKEN=env:SLACK_MCP_XOXP_TOKEN --tool get_channel_history --args '{"channel_id":"C0123ABCD"}' --jq 'any(.messages[]?.text; test("(?i)ship it"))' --timeout 1h
-monitaurus watch file --path app.log --regex ERROR
-```
-
-`watch` streams every match until stopped; `wait` exits on the first (or
-`--count N`).
-
-## Wait on any MCP server
-
-The `mcp` source is the widest one: it calls a tool on any MCP server every
-`--interval` and treats the result as an observation. If a service has an MCP
-server — Slack, Linear, Jira, Sentry, Grafana, GitHub, Postgres — you can wait
-on it without a new source. Name the server one of three ways:
-
-```
---server-cmd 'npx -y linear-mcp-server'      # start it locally, speak stdio
---url https://mcp.example.com/mcp            # a streamable-http endpoint
---config-ref ~/.claude.json#linear           # reuse a server you already have
-```
-
-`--config-ref <file>#<server>` is usually the shortest path: it reads the entry
-out of `~/.claude.json`, a project's `.mcp.json` or `~/.cursor/mcp.json`, so
-the command and its environment are not described twice. One exception, stated
-plainly rather than failed later: a **claude.ai remote connector** cannot be
-waited on, because it authenticates with an interactive OAuth flow. Use a local
-server or a token-authenticated endpoint for that service instead.
-
-The payload is the tool's `structuredContent`, or its text when that is JSON —
-so write `--jq` against the tool's documented output. A tool that reports
-failure is a match, not an error; the matcher decides. A missing tool, bad
-`--args` or a twice-refused credential ends the run (exit 3) and the message
-says which.
-
-Prove the filter first, as always: run the tool once by hand, save the result,
-and `monitaurus match --jq '…' < result.json`.
-
-> The `slack` source was removed in v2. `monitaurus wait slack` now exits 2 and
-> points here.
+compile** (the message says which one and why).
 
 ## Rules
 
@@ -133,6 +209,9 @@ and `monitaurus match --jq '…' < result.json`.
   Use credential references: `--token env:GITHUB_TOKEN`,
   `--token 'cmd:gh auth token'`, `--token file:~/.secrets/api-token`. The same
   rule covers `--env NAME=env:NAME` for an MCP server: a literal is refused.
+- Prefer **server-side filtering** when the tool supports it — a tool taking
+  `since` or `oldest` should be given one, with `--emit new` guarding the
+  overlap. Fewer items on the wire beats filtering them locally.
 - Multiple conditions: write a YAML/JSON config and run
   `monitaurus wait -c checks.yaml --any` (first to fire wins) or `--all`.
   Validate with `monitaurus check -c checks.yaml` first.

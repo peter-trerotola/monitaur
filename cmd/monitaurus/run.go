@@ -145,6 +145,12 @@ func runEngine(cmd *cobra.Command, rf *runFlags, f *config.File, bc *buildCtx, w
 		enc.SetMaxPayloadBytes(int(n))
 	}
 
+	// Proving comes before anything is constructed or resolved: the whole
+	// point is that a run with an unprovable filter never starts.
+	if err := proveFilter(rf, f); err != nil {
+		return usageErr(err)
+	}
+
 	bc.secrets = secret.NewStore(cmd.InOrStdin())
 
 	opts, st, err := engineOptions(f, rf, bc, enc, watchForever)

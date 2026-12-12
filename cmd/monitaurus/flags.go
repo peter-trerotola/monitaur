@@ -32,6 +32,16 @@ type runFlags struct {
 	any bool
 	all bool
 
+	prove string
+
+	items  string
+	key    string
+	cursor string
+	emit   string
+
+	fingerprint    string
+	fingerprintCap int
+
 	regex    string
 	jq       string
 	css      string
@@ -59,6 +69,16 @@ func registerRunFlags(f *pflag.FlagSet, rf *runFlags) {
 
 	f.BoolVar(&rf.any, "any", false, "finish as soon as one condition matches")
 	f.BoolVar(&rf.all, "all", false, "finish only once every condition has matched")
+
+	f.StringVar(&rf.prove, "prove", "", "refuse to start unless the matchers match this sample file first")
+
+	f.StringVar(&rf.items, "items", "", "split a polled payload into items with a jq expression, such as '.messages[]'")
+	f.StringVar(&rf.key, "key", "", "jq expression giving an item's identity, such as '.id'")
+	f.StringVar(&rf.cursor, "cursor", "", "jq expression giving an item's high-water mark, such as '.createdAt'")
+	f.StringVar(&rf.emit, "emit", "", `which items to report: "all" (default) or "new"`)
+
+	f.StringVar(&rf.fingerprint, "fingerprint", "", `count recurrences by this jq expression, or "auto" for the item's key`)
+	f.IntVar(&rf.fingerprintCap, "fingerprint-cap", 0, "how many distinct fingerprints to remember (default 10000)")
 
 	registerMatcherFlags(f, rf)
 }
@@ -196,28 +216,34 @@ func flagInput(rf *runFlags, d *sourceDef, so *sourceOpts, args []string) (confi
 	}
 
 	in := config.FlagInput{
-		Name:       rf.name,
-		Source:     d.name,
-		Target:     target,
-		Method:     so.method,
-		Headers:    headers,
-		Send:       so.send,
-		Token:      so.token,
-		Env:        env,
-		Regex:      rf.regex,
-		JQ:         rf.jq,
-		CSS:        rf.css,
-		JSONPath:   rf.jsonpath,
-		Glob:       rf.glob,
-		Status:     rf.status,
-		Negate:     rf.negate,
-		Extract:    extract,
-		Interval:   rf.intervalIn,
-		Timeout:    rf.timeout,
-		Debounce:   rf.debounce,
-		Keepalive:  rf.keepalive,
-		Mode:       mode,
-		MaxPayload: rf.maxPayload,
+		Name:           rf.name,
+		Source:         d.name,
+		Target:         target,
+		Method:         so.method,
+		Headers:        headers,
+		Send:           so.send,
+		Token:          so.token,
+		Env:            env,
+		Regex:          rf.regex,
+		JQ:             rf.jq,
+		CSS:            rf.css,
+		JSONPath:       rf.jsonpath,
+		Glob:           rf.glob,
+		Status:         rf.status,
+		Negate:         rf.negate,
+		Extract:        extract,
+		Items:          rf.items,
+		Key:            rf.key,
+		Cursor:         rf.cursor,
+		Emit:           rf.emit,
+		Fingerprint:    rf.fingerprint,
+		FingerprintCap: rf.fingerprintCap,
+		Interval:       rf.intervalIn,
+		Timeout:        rf.timeout,
+		Debounce:       rf.debounce,
+		Keepalive:      rf.keepalive,
+		Mode:           mode,
+		MaxPayload:     rf.maxPayload,
 	}
 	// A field only one source has is routed by that source's own entry,
 	// so that a flag another source happens to share the name of — file

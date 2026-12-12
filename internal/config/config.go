@@ -158,6 +158,29 @@ type Condition struct {
 	// emitted event, keyed by the name to attach them under.
 	Extract map[string]string `yaml:"extract" json:"extract"`
 
+	// Items is a jq expression splitting one observation's payload into
+	// the items worth matching separately, such as ".messages[]". Empty
+	// means the whole payload is one item.
+	Items string `yaml:"items" json:"items"`
+	// Key is a jq expression giving an item's identity, such as ".id".
+	// Empty means the item's own content identifies it.
+	Key string `yaml:"key" json:"key"`
+	// Cursor is a jq expression giving an item's orderable high-water
+	// mark, such as ".createdAt". It is what bounds the state a long
+	// watch keeps.
+	Cursor string `yaml:"cursor" json:"cursor"`
+	// Emit selects which items are reported: "all", the default and the
+	// behaviour of every earlier release, or "new", which baselines on the
+	// first poll and then reports only items it has not seen.
+	Emit string `yaml:"emit" json:"emit"`
+	// Fingerprint turns on recurrence counting, by naming the jq
+	// expression occurrences are counted by — or the word "auto", which
+	// counts by the item's key. Empty leaves counting off.
+	Fingerprint string `yaml:"fingerprint" json:"fingerprint"`
+	// FingerprintCap bounds how many distinct fingerprints are
+	// remembered. Zero means the engine's default.
+	FingerprintCap int `yaml:"fingerprint_cap" json:"fingerprint_cap"`
+
 	// Interval overrides [Defaults.Interval] for this condition.
 	Interval Duration `yaml:"interval" json:"interval"`
 	// Timeout overrides [Defaults.Timeout] for this condition.
@@ -199,6 +222,20 @@ var specs = map[string]spec{
 	"mcp":    {require: []string{"tool"}, accept: []string{"server_cmd", "url", "config_ref", "args", "env", "headers", "token"}, matchers: []string{"regex", "jq", "jsonpath"}},
 	"github": {require: []string{"repo"}, accept: []string{"event", "pr", "workflow", "transport", "token"}, matchers: []string{"regex", "jq", "jsonpath"}, discrete: true},
 }
+
+// streamFields are the item-streaming fields. They belong to every source
+// that *polls* — one that re-reads the same snapshot every tick, and so can
+// restate an item it already delivered. A discrete source has no use for them:
+// its observation is already the event.
+var streamFields = []string{"items", "key", "cursor", "emit", "fingerprint", "fingerprint_cap"}
+
+// EmitModes are the values [Condition.Emit] may take, mirroring the engine's
+// own modes. Empty means the first of them.
+var EmitModes = []string{"all", "new"}
+
+// FingerprintAuto is the value of [Condition.Fingerprint] that asks for the
+// default basis — the item's key — rather than naming an expression.
+const FingerprintAuto = "auto"
 
 // GRPCModes are the values [Condition.Mode] may take, mirroring grpcsrc's own
 // modes. Empty means the first of them.
@@ -780,6 +817,13 @@ func (c Condition) set() map[string]bool {
 		"args":          c.Args != "",
 		"env":           len(c.Env) > 0,
 
+		"items":           c.Items != "",
+		"key":             c.Key != "",
+		"cursor":          c.Cursor != "",
+		"emit":            c.Emit != "",
+		"fingerprint":     c.Fingerprint != "",
+		"fingerprint_cap": c.FingerprintCap != 0,
+
 		"token":    c.Token != "",
 		"regex":    c.Regex != "",
 		"jq":       c.JQ != "",
@@ -787,6 +831,24 @@ func (c Condition) set() map[string]bool {
 		"jsonpath": c.JSONPath != "",
 		"glob":     c.Glob != "",
 		"status":   c.Status != "",
+	}
+}
+
+// streamField returns one item-streaming field by its document key.
+func (c Condition) streamField(name string) string {
+	switch name {
+	case "items":
+		return c.Items
+	case "key":
+		return c.Key
+	case "cursor":
+		return c.Cursor
+	case "emit":
+		return c.Emit
+	case "fingerprint":
+		return c.Fingerprint
+	default:
+		return ""
 	}
 }
 
@@ -856,6 +918,11 @@ func (c Condition) validate(path, name string, errs *ErrorList) {
 	if statusSources[c.Source] {
 		allowed["status"] = true
 	}
+	if !sp.discrete {
+		for _, k := range streamFields {
+			allowed[k] = true
+		}
+	}
 	for _, k := range sp.require {
 		if !set[k] {
 			errs.addf(join(path, k), "source %q requires %s", c.Source, k)
@@ -879,13 +946,17 @@ func (c Condition) validate(path, name string, errs *ErrorList) {
 		errs.addf(path, "a condition may use only one of %s, got %s",
 			strings.Join(Matchers, ", "), strings.Join(chosen, " and "))
 	}
-	if len(chosen) == 0 && !set["status"] && !sp.discrete {
-		errs.addf(path, "source %q needs a matcher: one of %s", c.Source, strings.Join(sp.matchers, ", "))
+	// A matcher is how a polling source's snapshot becomes an event. So is
+	// emit: new — the item being new is itself the event — which is why it
+	// excuses the requirement exactly as a discrete source does.
+	if len(chosen) == 0 && !set["status"] && !sp.discrete && c.Emit != "new" {
+		errs.addf(path, "source %q needs a matcher (one of %s) or emit: new, which reports every item it has not seen before",
+			c.Source, strings.Join(sp.matchers, ", "))
 	}
 	if c.Negate && len(chosen) == 0 && !set["status"] {
 		errs.addf(join(path, "negate"), "negate inverts a matcher, but this condition has none")
 	}
-	if len(c.Extract) > 0 && len(chosen) == 0 && !sp.discrete {
+	if len(c.Extract) > 0 && len(chosen) == 0 && !sp.discrete && c.Emit != "new" {
 		errs.addf(join(path, "extract"), "extract reads from a matcher, but this condition has none")
 	}
 	for _, k := range sortedNames(c.Extract) {
@@ -918,6 +989,26 @@ func (c Condition) validate(path, name string, errs *ErrorList) {
 	}
 	if set["transport"] && allowed["transport"] {
 		checkOneOf(join(path, "transport"), c.Transport, GitHubTransports, errs)
+	}
+	if set["emit"] && allowed["emit"] {
+		checkOneOf(join(path, "emit"), c.Emit, EmitModes, errs)
+	}
+	if set["fingerprint"] && allowed["fingerprint"] && strings.TrimSpace(c.Fingerprint) == "" {
+		errs.addf(join(path, "fingerprint"), "must not be blank; it is a jq expression, or %q to count by the item's key", FingerprintAuto)
+	}
+	if c.FingerprintCap < 0 {
+		errs.addf(join(path, "fingerprint_cap"), "must not be negative, got %d", c.FingerprintCap)
+	}
+	if set["fingerprint_cap"] && !set["fingerprint"] {
+		errs.addf(join(path, "fingerprint_cap"), "fingerprint_cap bounds recurrence counting, which this condition does not turn on; add fingerprint")
+	}
+	for _, k := range streamFields {
+		if k == "emit" || k == "fingerprint" || k == "fingerprint_cap" || !set[k] || !allowed[k] {
+			continue
+		}
+		if strings.TrimSpace(c.streamField(k)) == "" {
+			errs.addf(join(path, k), "%s must not be blank; it is a jq expression", k)
+		}
 	}
 	if c.PR < 0 {
 		errs.addf(join(path, "pr"), "must be a positive pull request number, got %d", c.PR)
@@ -1039,6 +1130,9 @@ func sourceFields(source string) []string {
 	add(sp.matchers...)
 	if statusSources[source] {
 		add("status")
+	}
+	if !sp.discrete {
+		add(streamFields...)
 	}
 	add("negate", "extract", "interval", "timeout")
 	return sortedNames(seen)
@@ -1338,6 +1432,16 @@ type FlagInput struct {
 	// Extract names capture expressions to attach to the event.
 	Extract map[string]string
 
+	// Items, Key and Cursor are the item-streaming jq expressions, and
+	// Emit is "all" or "new". They apply to a source that polls.
+	Items  string
+	Key    string
+	Cursor string
+	Emit   string
+	// Fingerprint and FingerprintCap configure recurrence counting.
+	Fingerprint    string
+	FingerprintCap int
+
 	// Interval, Timeout, Debounce and Keepalive are durations as the user
 	// typed them; they are parsed here so a bad value is reported against
 	// the flag that carried it.
@@ -1422,6 +1526,13 @@ func FlagConfig(in FlagInput) (*File, error) {
 		Status:   in.Status,
 		Negate:   in.Negate,
 		Extract:  in.Extract,
+
+		Items:          in.Items,
+		Key:            in.Key,
+		Cursor:         in.Cursor,
+		Emit:           in.Emit,
+		Fingerprint:    in.Fingerprint,
+		FingerprintCap: in.FingerprintCap,
 	}
 
 	target := strings.TrimSpace(in.Target)

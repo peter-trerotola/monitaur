@@ -206,8 +206,14 @@ func TestAHeartbeatKeepsTheAbsenceFromFiring(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "heartbeat.log")
 	writeFile(t, path, "")
 
+	// The margins are deliberately wide. This test is about the reset
+	// happening at all, not about its precision — the precise arithmetic is
+	// pinned deterministically by the engine's fake-clock test — so the
+	// window is an order of magnitude longer than the beat cadence. A
+	// loaded CI runner can stall a process for a second or two; it would
+	// have to stall for ten to make this fail.
 	cmd := cli(t, "wait", "file", "--path", path, "--regex", "beat",
-		"--absent", "--window", "3s", "--timeout", "4s")
+		"--absent", "--window", "10s", "--timeout", "12s")
 	var out, errb strings.Builder
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Start(); err != nil {
@@ -215,8 +221,8 @@ func TestAHeartbeatKeepsTheAbsenceFromFiring(t *testing.T) {
 	}
 	// Beat steadily for longer than one window, so the only way the run
 	// can report an absence is by ignoring the beats.
-	stop := time.After(3500 * time.Millisecond)
-	ticker := time.NewTicker(300 * time.Millisecond)
+	stop := time.After(11500 * time.Millisecond)
+	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
 beating:
 	for {

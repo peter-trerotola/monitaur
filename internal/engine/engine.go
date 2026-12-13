@@ -289,6 +289,11 @@ type runner struct {
 	fires   int
 	seq     int
 
+	// deadline is when the run's --timeout expires, zero when it has none.
+	// It is kept so that a keepalive coming due at the same instant as the
+	// timeout does not race it.
+	deadline time.Time
+
 	// lastMatch is when the run last matched, and hasMatch whether it ever
 	// did; lastActivity is the point an absence window measures silence
 	// from. See vigilance.go.
@@ -351,6 +356,7 @@ func (r *runner) run(ctx context.Context) (Result, error) {
 	var timeoutCh <-chan time.Time
 	if r.opts.Timeout > 0 {
 		timeoutCh = r.clk.After(r.opts.Timeout)
+		r.deadline = r.clk.Now().Add(r.opts.Timeout)
 	}
 	var keepaliveCh <-chan time.Time
 	if r.opts.KeepaliveInterval > 0 {
@@ -371,6 +377,13 @@ func (r *runner) run(ctx context.Context) (Result, error) {
 			return r.onTimeout()
 
 		case <-keepaliveCh:
+			// The run is already over: a keepalive saying "still
+			// waiting" past the deadline is noise, and when both
+			// timers come due at once the select would otherwise
+			// pick between them at random.
+			if !r.deadline.IsZero() && !r.clk.Now().Before(r.deadline) {
+				return r.onTimeout()
+			}
 			// A real event written since the timer was armed
 			// pushes the next keepalive out, so the cadence
 			// measures silence rather than wall time.

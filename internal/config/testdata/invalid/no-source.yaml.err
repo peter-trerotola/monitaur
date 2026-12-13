@@ -1,1 +1,1 @@
-conditions.ci.source: every condition needs a source; one of http, file, exec, sse, ws, grpc, mcp, github
+conditions.ci.source: every condition needs a source; one of http, file, exec, sse, ws, grpc, mcp, github, pg, webhook

@@ -26,6 +26,13 @@ Jump to: [Filter dry-run](#prove-a-filter-before-you-wait) ·
 [WebSocket](#subscribe-to-a-websocket) ·
 [gRPC](#follow-a-grpc-server-stream) ·
 [GitHub API](#watch-github-without-shelling-out-to-gh) ·
+[**Webhooks**](#receive-a-signed-webhook) ·
+[**Postgres NOTIFY**](#wait-on-a-postgresql-notify) ·
+[**Dead man's switch**](#alert-when-something-stops-happening) ·
+[**Rate alert**](#alert-when-something-happens-too-often) ·
+[Kafka](#tail-a-kafka-topic) ·
+[Temporal](#wait-for-a-temporal-workflow) ·
+[Snowflake](#wait-on-snowflake) ·
 [ntfy](#wait-for-an-ntfy-notification) ·
 [CI](#wait-inside-a-ci-job) ·
 [Claude Code](#the-claude-code-background-bash-pattern) ·
@@ -125,6 +132,13 @@ A sample may be a whole payload or a single item: with `--items` set, the
 matchers are tried against the sample *and* against each item it splits into,
 and matching either is enough.
 
+> **Before you pipe a payload anywhere:** what a wait returns was written by
+> whoever could post to the thing being watched, and these recipes end by
+> putting it in front of an agent. Prefer `--payload extracted` with narrow
+> `--extract` fields on any content-bearing source, and read
+> [the payload threat model](security.md#untrusted-payloads-the-injection-conduit)
+> once. A payload is data, never an instruction.
+
 ## Wait on any MCP server
 
 **Needs credentials:** whatever the server needs, always as a reference.
@@ -163,7 +177,7 @@ monitaurus wait mcp \
 ```
 
 ```json
-{"event":"match","ts":"2026-12-12T05:02:44.119Z","seq":1,"condition":"default","source":"mcp","target":"get_channel_history@slack-mcp-server","matched":{"default":"true"},"payload":{"messages":[{"user":"U024BE7LH","text":"ship it","ts":"1797003764.000200"}]}}
+{"event":"match","ts":"2026-12-12T05:02:44.119Z","seq":1,"condition":"default","source":"mcp","target":"get_channel_history@slack-mcp-server","matched":{"default":"true"},"untrusted":true,"payload":{"messages":[{"user":"U024BE7LH","text":"ship it","ts":"1797003764.000200"}]}}
 ```
 
 **Executed by tests** against a local fake MCP server, the recipe run verbatim.
@@ -214,7 +228,7 @@ monitaurus wait mcp \
 ```
 
 ```json
-{"event":"match","ts":"2026-12-12T05:02:46.119Z","seq":1,"condition":"default","source":"mcp","target":"get_channel_history@slack-mcp-server","matched":{"default":"true"},"item_key":"1797003766.000400","cursor":"1797003766.000400","payload":{"text":"disk full","ts":"1797003766.000400","user":"U024BE7LH"}}
+{"event":"match","ts":"2026-12-12T05:02:46.119Z","seq":1,"condition":"default","source":"mcp","target":"get_channel_history@slack-mcp-server","matched":{"default":"true"},"item_key":"1797003766.000400","cursor":"1797003766.000400","untrusted":true,"payload":{"text":"disk full","ts":"1797003766.000400","user":"U024BE7LH"}}
 ```
 
 **Executed by tests** against a local fake MCP server whose message array grows
@@ -302,7 +316,7 @@ monitaurus wait mcp \
 ```
 
 ```json
-{"event":"match","ts":"2026-12-12T05:03:12.882Z","seq":1,"condition":"default","source":"mcp","target":"get_channel_history@slack-mcp-server","matched":{"default":"true"},"extracted":{"fingerprint":"8c96d76f620269be","seen_count":"3"},"item_key":"sha256:f18e536f47acdd...","payload":{"fingerprint":"8c96d76f620269be","seen_count":3,"text":"disk full","ts":"1797003764.000200","user":"U024BE7LH"}}
+{"event":"match","ts":"2026-12-12T05:03:12.882Z","seq":1,"condition":"default","source":"mcp","target":"get_channel_history@slack-mcp-server","matched":{"default":"true"},"extracted":{"fingerprint":"8c96d76f620269be","seen_count":"3"},"item_key":"sha256:f18e536f47acdd...","untrusted":true,"payload":{"fingerprint":"8c96d76f620269be","seen_count":3,"text":"disk full","ts":"1797003764.000200","user":"U024BE7LH"}}
 ```
 
 **Executed by tests.** The same machinery gives the two neighbouring patterns:
@@ -529,7 +543,7 @@ monitaurus wait http \
 
 ```json
 {"event":"open","ts":"2026-12-11T03:50:12.736068Z","condition":"default"}
-{"event":"match","ts":"2026-12-11T03:50:13.742314Z","seq":1,"condition":"default","source":"http","target":"https://app.example.com/healthz","matched":{"default":"true"},"extracted":{"status":"200","version":"1.4.2"},"payload":{"status":"healthy","version":"1.4.2"}}
+{"event":"match","ts":"2026-12-11T03:50:13.742314Z","seq":1,"condition":"default","source":"http","target":"https://app.example.com/healthz","matched":{"default":"true"},"extracted":{"status":"200","version":"1.4.2"},"untrusted":true,"payload":{"status":"healthy","version":"1.4.2"}}
 {"event":"done","ts":"2026-12-11T03:50:13.742405Z","exit_code":0,"reason":"matched"}
 ```
 
@@ -611,7 +625,7 @@ monitaurus wait sse \
 
 ```json
 {"event":"open","ts":"2026-12-11T03:50:23.550875Z","condition":"default"}
-{"event":"match","ts":"2026-12-11T03:50:24.772235Z","seq":1,"condition":"default","source":"sse","target":"https://deploy.example.com/events","matched":{"default":"true"},"extracted":{"url":"https://app.example.com"},"payload":{"phase":"succeeded","url":"https://app.example.com"}}
+{"event":"match","ts":"2026-12-11T03:50:24.772235Z","seq":1,"condition":"default","source":"sse","target":"https://deploy.example.com/events","matched":{"default":"true"},"extracted":{"url":"https://app.example.com"},"untrusted":true,"payload":{"phase":"succeeded","url":"https://app.example.com"}}
 {"event":"done","ts":"2026-12-11T03:50:24.772523Z","exit_code":0,"reason":"matched"}
 ```
 
@@ -627,8 +641,8 @@ monitaurus wait sse --url https://deploy.example.com/events --count 2 --timeout 
 ```
 
 ```json
-{"event":"match","ts":"2026-12-11T03:50:30.393601Z","seq":1,"condition":"default","source":"sse","target":"https://deploy.example.com/events","matched":{"default":"true"},"payload":{"phase":"building"}}
-{"event":"match","ts":"2026-12-11T03:50:31.003471Z","seq":2,"condition":"default","source":"sse","target":"https://deploy.example.com/events","matched":{"default":"true"},"payload":{"phase":"deploying"}}
+{"event":"match","ts":"2026-12-11T03:50:30.393601Z","seq":1,"condition":"default","source":"sse","target":"https://deploy.example.com/events","matched":{"default":"true"},"untrusted":true,"payload":{"phase":"building"}}
+{"event":"match","ts":"2026-12-11T03:50:31.003471Z","seq":2,"condition":"default","source":"sse","target":"https://deploy.example.com/events","matched":{"default":"true"},"untrusted":true,"payload":{"phase":"deploying"}}
 {"event":"done","ts":"2026-12-11T03:50:31.003555Z","exit_code":0,"reason":"matched"}
 ```
 
@@ -658,7 +672,7 @@ monitaurus wait ws \
 ```
 
 ```json
-{"event":"match","ts":"2026-12-11T05:21:08.114Z","seq":1,"condition":"default","source":"ws","target":"wss://api.example.com/v1/jobs/stream","matched":{"default":"true"},"extracted":{"result":"passed"},"payload":{"type":"job.finished","job":{"id":"4821","result":"passed"}}}
+{"event":"match","ts":"2026-12-11T05:21:08.114Z","seq":1,"condition":"default","source":"ws","target":"wss://api.example.com/v1/jobs/stream","matched":{"default":"true"},"extracted":{"result":"passed"},"untrusted":true,"payload":{"type":"job.finished","job":{"id":"4821","result":"passed"}}}
 {"event":"done","ts":"2026-12-11T05:21:08.114Z","exit_code":0,"reason":"matched"}
 ```
 
@@ -856,6 +870,413 @@ github.yaml: ok, 2 condition(s)
 
 **Checked by tests.**
 
+## Receive a signed webhook
+
+**Needs credentials:** only the shared signing secret, and always as a
+reference: `--hmac-secret env:WEBHOOK_SECRET`.
+
+Every other recipe in this file *asks* the world a question. This one lets the
+world answer unprompted: `webhook` opens an HTTP listener and turns each POST
+into one observation whose body is the payload, so a provider that already
+knows how to push — GitHub, Stripe, Grafana, your own CI — needs no polling at
+all. The reply is `200` the moment the body is read, so a provider's delivery
+timeout is never at risk; another path gets `404` and a non-POST gets `405`.
+
+The bound address arrives as a `log` event, which is what makes a port of `0`
+usable: ask the kernel for a free one and read back which one you got.
+
+GitHub-style signed delivery. `--hmac-secret` verifies the body as
+HMAC-SHA256 and accepts either GitHub's `sha256=<hex>` form or bare hex; a
+signature that does not verify is a `log` line and a `401`, and can never
+become a match. The `curl` below stands in for GitHub, which holds the same
+secret:
+
+<!-- test: webhook-signed -->
+```sh
+cat > sample.json <<'JSON'
+{"action":"completed","workflow_run":{"name":"ci","conclusion":"success"}}
+JSON
+export WEBHOOK_SECRET=shared-with-the-provider
+
+monitaurus wait webhook \
+  --listen 127.0.0.1:38417 --path /gh \
+  --hmac-secret env:WEBHOOK_SECRET \
+  --hmac-header X-Hub-Signature-256 \
+  --jq '.workflow_run.conclusion == "success"' \
+  --extract name='.workflow_run.name' \
+  --prove sample.json \
+  --timeout 30m &
+
+sleep 1
+body='{"action":"completed","workflow_run":{"name":"ci","conclusion":"success"}}'
+sig=$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$WEBHOOK_SECRET" | sed 's/^.*= //')
+curl -s -o /dev/null -X POST -H "X-Hub-Signature-256: sha256=$sig" -d "$body" \
+  http://127.0.0.1:38417/gh
+wait
+```
+
+```json
+{"event":"open","ts":"2026-12-12T05:11:42.421Z","condition":"default"}
+{"event":"log","ts":"2026-12-12T05:11:42.421Z","message":"webhook: listening on 127.0.0.1:38417/gh"}
+{"event":"match","ts":"2026-12-12T05:11:43.567Z","seq":1,"condition":"default","source":"webhook","target":"/gh","matched":{"default":"true"},"extracted":{"name":"ci"},"untrusted":true,"payload":{"action":"completed","workflow_run":{"name":"ci","conclusion":"success"}}}
+{"event":"done","ts":"2026-12-12T05:11:43.567Z","exit_code":0,"reason":"matched"}
+```
+
+**Executed by tests**, the recipe run verbatim against a real listener on a
+real socket — signature included. `wait` exits 0 on the first POST that
+matches; `watch` keeps serving and reports every one. A rejected signature
+looks like this, and the run carries on waiting:
+
+```json
+{"event":"log","ts":"2026-12-12T05:11:43.580Z","message":"webhook: signature did not verify, rejected request from 127.0.0.1:58991"}
+```
+
+**A security note, not a footnote.** The default bind is `127.0.0.1:0` —
+loopback only. Reaching the network takes an explicit `0.0.0.0`, which is a
+decision you have to type:
+
+<!-- test: webhook-public syntax -->
+```sh
+monitaurus watch webhook --listen 0.0.0.0:9000 --path /hook --hmac-secret env:WEBHOOK_SECRET --timeout 24h
+```
+
+**Syntax-checked by tests** (it binds a public port). Prefer the loopback
+default behind a reverse proxy or a tunnel, and set `--hmac-secret` whenever
+the provider can sign: an unauthenticated listener on a routable address will
+accept anything anyone sends it.
+
+## Wait on a PostgreSQL NOTIFY
+
+**Needs credentials:** yes — the DSN, which is **reference-only**. A literal
+connection string is refused before anything connects, because a DSN carries a
+password:
+
+```console
+$ monitaurus wait pg --dsn 'postgres://app:hunter2@db.internal/orders' --listen deploys
+monitaurus: conditions.default.dsn: source "pg" takes its connection string by reference only (env: file: cmd: keychain: keyring: stdin: literal:), such as env:DATABASE_URL: a DSN carries a password
+$ echo $?
+2
+```
+
+The database you already have is a message bus you already have. `pg` holds
+one connection, subscribes with `LISTEN`, and turns every `NOTIFY` into one
+observation: the payload is the body, passed through as JSON when it parses,
+and the meta carries `channel`, `pid` and `mode=listen`. No interval, no
+polling, no load — the connection sits idle until the server pushes.
+
+Your application already writes the row; add the notify and monitaurus wakes
+up on it:
+
+```sql
+-- in the transaction that records the deploy
+SELECT pg_notify('deploys', json_build_object('service','web','version','1.4.2','state','live')::text);
+```
+
+<!-- test: pg-listen syntax -->
+```sh
+cat > sample.json <<'JSON'
+{"service":"web","version":"1.4.2","state":"live"}
+JSON
+
+monitaurus wait pg \
+  --dsn env:DATABASE_URL \
+  --listen deploys \
+  --jq '.state == "live"' \
+  --extract version=.version \
+  --prove sample.json \
+  --timeout 30m
+```
+
+```json
+{"event":"match","ts":"2026-12-12T05:20:11.904Z","seq":1,"condition":"default","source":"pg","target":"deploys","matched":{"default":"true"},"extracted":{"version":"1.4.2"},"untrusted":true,"payload":{"service":"web","version":"1.4.2","state":"live"}}
+```
+
+**This recipe is checked for syntax in CI and exercised against a real
+PostgreSQL under `go test -tags pgdocker`** (`internal/source/pgsrc/pgsrc_docker_test.go`)
+— it cannot run without a database, so nothing here claims it was executed.
+`--listen` repeats, and the event's `target` says which channel spoke:
+
+<!-- test: pg-listen-many syntax -->
+```sh
+monitaurus watch pg --dsn env:DATABASE_URL --listen deploys --listen rollbacks --timeout 24h
+```
+
+**Syntax-checked by tests.**
+
+### The polling form: rows are items
+
+When nothing notifies — a table some other system writes — `--query` runs SQL
+on each `--interval` instead. One tick is **one** observation whose payload is
+the JSON **array of row objects**, and that array shape is the whole point: it
+composes directly with the stateful flags, because *rows are items*.
+
+<!-- test: pg-query-poll syntax -->
+```sh
+monitaurus watch pg \
+  --dsn env:DATABASE_URL \
+  --query 'SELECT id, created_at, severity, message FROM alerts ORDER BY created_at DESC LIMIT 100' \
+  --items '.[]' --key .id --cursor .created_at --emit new \
+  --jq '.severity == "critical"' \
+  --run-id alerts-critical --resumable \
+  --interval 30s
+```
+
+```json
+{"event":"match","ts":"2026-12-12T05:22:40.118Z","seq":1,"condition":"default","source":"pg","target":"SELECT id, created_at, severity, message FROM alerts ORDER BY created_at DESC LIMIT 100","matched":{"default":"true"},"item_key":"4821","cursor":"2026-12-12T05:22:39Z","untrusted":true,"payload":{"id":4821,"created_at":"2026-12-12T05:22:39Z","severity":"critical","message":"replica lag 94s"}}
+```
+
+**Checked for syntax in CI and exercised against a real PostgreSQL under
+`go test -tags pgdocker`.** `--items '.[]'` splits the array, `--key .id` says
+which row is which, `--cursor .created_at` bounds what has to be remembered,
+and `--emit new` reports each row once — so a `LIMIT 100` window re-read every
+30 seconds yields one event per genuinely new alert rather than a hundred every
+tick. The first tick is the baseline and reports nothing. Keep `--interval`
+honest about the cost: this is a real query on a real database every tick,
+which is exactly why the `LISTEN` form above is the one to reach for first.
+
+## Alert when something stops happening
+
+**Needs credentials:** whatever the heartbeat's source needs.
+
+A healthy pipeline is *noisy*: a cron job that notifies, an agent that POSTs,
+a service that logs. The failure mode of all three is silence, and silence is
+the one thing a matcher cannot see. `--absent --window D` inverts the
+question — it fires when **nothing** matched for a whole window, and any match
+resets the clock. That is a dead man's switch.
+
+The match event carries no payload, because nothing happened; what it carries
+is the shape of the silence:
+
+<!-- test: webhook-heartbeat -->
+```sh
+monitaurus wait webhook \
+  --listen 127.0.0.1:38418 --path /heartbeat \
+  --absent --window 5s \
+  --timeout 30m
+```
+
+```json
+{"event":"open","ts":"2026-12-12T05:31:02.980Z","condition":"default"}
+{"event":"log","ts":"2026-12-12T05:31:02.981Z","message":"webhook: listening on 127.0.0.1:38418/heartbeat"}
+{"event":"match","ts":"2026-12-12T05:31:07.983Z","seq":1,"condition":"default","matched":{"default":"absent"},"extracted":{"absence":"true","last_match":"null","window":"5s"}}
+{"event":"done","ts":"2026-12-12T05:31:07.983Z","exit_code":0,"reason":"matched"}
+```
+
+**Executed by tests** against a real listener that nobody POSTs to — the
+window really does elapse in silence. The `5s` window is short so the recipe
+is quick to try; a real heartbeat wants a window comfortably longer than its
+period, `90s` for a minutely beat.
+
+`last_match` is `"null"` when nothing ever arrived — a heartbeat that was
+never alive — and the timestamp of the last one otherwise, which is the
+difference between "it stopped" and "it never started".
+
+Note the exit code: **`wait --absent` exits 0.** The silence *is* the awaited
+event, so it is a success, not a timeout. `watch --absent` re-arms instead and
+reports every window that passes quietly, which is the shape to run as a
+service. Matches are still reported in absence mode — you see the heartbeats —
+but a match never ends an `--absent` wait; only the silence does.
+
+The same switch over a Postgres heartbeat, which is the version to run when
+the thing being watched already notifies:
+
+<!-- test: pg-heartbeat syntax -->
+```sh
+monitaurus watch pg --dsn env:DATABASE_URL --listen heartbeat --absent --window 90s
+```
+
+**Checked for syntax in CI and exercised against a real PostgreSQL under
+`go test -tags pgdocker`.** With `--emit new` added it becomes the absence of
+*new items* — "no new rows landed in the last ten minutes" — which is the
+freshness check for a pipeline whose table should never go stale.
+
+`--absent` and `--min-count` are opposite readings of the same window, so
+asking for both is an invocation error rather than a guess:
+
+```console
+$ monitaurus wait file --path ./app.log --regex ERROR --absent --min-count 5 --window 1m
+monitaurus: defaults: absent and min_count are opposite readings of the same window; use absent to wait for silence or min_count to wait for a rate, not both
+$ echo $?
+2
+```
+
+## Alert when something happens too often
+
+**Needs credentials:** no, for a local log.
+
+One error is noise; five errors in ten minutes is an incident. `--min-count N
+--window D` counts matches in a sliding window and marks the one that
+completes `N` inside it. Every match is still reported — nothing is
+suppressed — but only the Nth ends a `wait`:
+
+<!-- test: rate-alert -->
+```sh
+printf 'ERROR upstream timeout\n' > sample.log
+
+monitaurus wait file \
+  --path /var/log/app/app.log \
+  --regex '(?i)\b(error|fatal)\b' \
+  --min-count 5 --window 10m \
+  --prove sample.log \
+  --timeout 30m
+```
+
+```json
+{"event":"match","ts":"2026-12-12T05:40:24.851Z","seq":1,"condition":"default","source":"file","target":"/var/log/app/app.log","matched":{"default":"true"},"payload":"ERROR upstream timeout 1"}
+{"event":"match","ts":"2026-12-12T05:40:25.108Z","seq":2,"condition":"default","source":"file","target":"/var/log/app/app.log","matched":{"default":"true"},"payload":"ERROR upstream timeout 2"}
+{"event":"match","ts":"2026-12-12T05:40:25.801Z","seq":5,"condition":"default","source":"file","target":"/var/log/app/app.log","matched":{"default":"true"},"extracted":{"count":"5","window":"10m0s"},"payload":"ERROR upstream timeout 5"}
+{"event":"done","ts":"2026-12-12T05:40:25.801Z","exit_code":0,"reason":"matched"}
+```
+
+**Executed by tests** against a log file a fixture really appends to, the
+recipe run verbatim. The firing event is the ordinary `match` for the fifth
+line plus two fields: `count` and `window`. Watch for `extracted.count` if you
+want the alert and nothing else.
+
+A fired window is **cleared**, so `watch` reports one event per burst of five
+rather than one per line once the threshold is crossed:
+
+<!-- test: rate-alert-watch syntax -->
+```sh
+monitaurus watch webhook --listen 127.0.0.1:38419 --path /events --jq '.level == "error"' --min-count 20 --window 1m --timeout 24h
+```
+
+**Syntax-checked by tests** (it binds a port and wants a sender). The counting
+is total matches: `--fingerprint` still annotates `seen_count` but changes no
+arithmetic, so "five of anything" and "five of the same thing" are different
+questions and `--min-count` answers the first. With `--emit new` only new items
+feed the window, which is what makes "twenty new rows a minute" expressible.
+
+## Tail a Kafka topic
+
+**Needs credentials:** whatever your cluster wants, in the consumer's own
+config — monitaurus never speaks to the broker.
+
+There is no `kafka` source and there does not need to be one. `kafka-console-consumer`
+already turns a topic into lines on stdout; redirect those into a file and the
+`file` source is a Kafka consumer with a matcher on it. Two commands, no new
+dependency, and the file is a replayable record of what arrived.
+
+<!-- test: kafka-tail -->
+```sh
+cat > sample.json <<'JSON'
+{"event":"deploy.succeeded","service":"web","version":"1.4.2"}
+JSON
+
+kafka-console-consumer --bootstrap-server localhost:9092 --topic deploys >> /tmp/deploys.ndjson &
+
+monitaurus watch file \
+  --path /tmp/deploys.ndjson \
+  --jq '.event == "deploy.succeeded"' \
+  --extract version=.version \
+  --prove sample.json \
+  --count 1 --timeout 30m
+```
+
+```json
+{"event":"open","ts":"2026-12-12T05:48:51.547Z","condition":"default"}
+{"event":"match","ts":"2026-12-12T05:48:53.050Z","seq":1,"condition":"default","source":"file","target":"/tmp/deploys.ndjson","matched":{"default":"true"},"extracted":{"version":"1.4.2"},"payload":{"event":"deploy.succeeded","service":"web","version":"1.4.2"}}
+{"event":"done","ts":"2026-12-12T05:48:53.050Z","exit_code":0,"reason":"matched"}
+```
+
+**Executed by tests** with a stand-in consumer appending real lines to a real
+file through that real redirect. Only lines appended after the watch starts are
+read, so the backlog on the topic is not replayed; `--count 1` makes this
+`watch` stop on the first match, and dropping it streams every deploy event
+instead. One line per message is the contract here — pass
+`--property print.key=true` and the key becomes part of the line the matcher
+sees, which usually means you want `--regex` rather than `--jq`.
+
+## Wait for a Temporal workflow
+
+**Needs credentials:** whatever `temporal` already has in its own config or
+environment. Nothing goes on the command line.
+
+A long workflow is the canonical thing to wait for, and `temporal workflow
+describe -o json` is the question. The `exec` source re-runs it on an interval
+and `--jq` reads the status out; the terminal statuses are the ones that end
+the wait, and `--extract` says which one arrived.
+
+<!-- test: temporal-workflow -->
+```sh
+cat > sample.json <<'JSON'
+{"workflowExecutionInfo":{"status":"WORKFLOW_EXECUTION_STATUS_COMPLETED"}}
+JSON
+
+monitaurus wait exec \
+  --cmd 'temporal workflow describe --workflow-id order-4821 -o json' \
+  --jq '.workflowExecutionInfo.status | test("COMPLETED|FAILED|CANCELED|TERMINATED|TIMED_OUT")' \
+  --extract status='.workflowExecutionInfo.status' \
+  --prove sample.json \
+  --interval 10s --timeout 30m
+```
+
+```json
+{"event":"match","ts":"2026-12-12T05:52:06.041Z","seq":1,"condition":"default","source":"exec","target":"temporal workflow describe --workflow-id order-4821 -o json","matched":{"default":"true"},"extracted":{"status":"WORKFLOW_EXECUTION_STATUS_COMPLETED"},"payload":{"workflowExecutionInfo":{"execution":{"workflowId":"order-4821"},"status":"WORKFLOW_EXECUTION_STATUS_COMPLETED","type":{"name":"OrderWorkflow"}}}}
+```
+
+**Executed by tests** against a stand-in `temporal` script, exactly as the
+`gh` recipes are. Asking for every terminal status rather than `COMPLETED`
+alone is deliberate: a workflow that failed has also finished, and a wait that
+only accepts success sits silent through the whole `--timeout` on a failure,
+which is the expensive mistake. Read `extracted.status` to find out which
+ending you got. To exit non-zero on a failure, invert it with a second
+condition in a config file and branch on the event's `condition`.
+
+## Wait on Snowflake
+
+**Needs credentials:** yes — a PAT or key-pair reference for the MCP server,
+or `snowsql`'s own stored connection.
+
+Snowflake is a database you mostly ask questions of, which makes it a natural
+fit for the `mcp` source: a Snowflake MCP server exposes a query tool, and one
+tool call per interval is one observation. "Has the nightly load finished" is
+then a `--jq` on a row:
+
+<!-- test: snowflake-mcp -->
+```sh
+cat > sample.json <<'JSON'
+{"rows":[{"NAME":"LOAD_ORDERS","STATE":"SUCCEEDED"}]}
+JSON
+
+monitaurus wait mcp \
+  --server-cmd 'uvx snowflake-mcp-server' \
+  --env SNOWFLAKE_PAT=env:SNOWFLAKE_PAT \
+  --tool execute_query \
+  --args '{"statement":"SELECT name, state, completed_time FROM task_history ORDER BY completed_time DESC LIMIT 1"}' \
+  --jq '.rows[0].STATE == "SUCCEEDED"' \
+  --extract completed='.rows[0].COMPLETED_TIME' \
+  --prove sample.json \
+  --interval 30s --timeout 1h
+```
+
+```json
+{"event":"match","ts":"2026-12-12T05:55:40.813Z","seq":1,"condition":"default","source":"mcp","target":"execute_query@snowflake-mcp-server","matched":{"default":"true"},"extracted":{"completed":"2026-12-12T04:10:00Z"},"untrusted":true,"payload":{"rows":[{"NAME":"LOAD_ORDERS","STATE":"SUCCEEDED","COMPLETED_TIME":"2026-12-12T04:10:00Z"}]}}
+```
+
+**Executed by tests** against a local fake MCP server, the recipe run verbatim.
+Column names come back upper-cased, which is Snowflake's own folding and the
+most common reason a `--jq` written from memory does not match — prove it
+first.
+
+Without an MCP server, `snowsql` and the `exec` source do the same job, and the
+array of rows it prints makes every row an item:
+
+<!-- test: snowflake-snowsql syntax -->
+```sh
+monitaurus watch exec \
+  --cmd 'snowsql -c prod -o friendly=false -o output_format=json -q "SELECT id, created_at, state FROM load_runs ORDER BY created_at DESC LIMIT 50"' \
+  --items '.[]' --key .ID --cursor .CREATED_AT --emit new \
+  --jq '.STATE == "FAILED"' \
+  --run-id snowflake-load-failures --resumable \
+  --interval 5m
+```
+
+**Syntax-checked by tests** (it needs a real Snowflake account). This is the
+same stateful shape as the `pg --query` recipe above, for the same reason: a
+`LIMIT 50` re-read every five minutes is a window, and `--emit new` turns a
+window into a stream of events.
+
 ## Wait for an ntfy notification
 
 **Needs credentials:** no, for a public topic. A protected topic takes
@@ -871,7 +1292,7 @@ monitaurus wait sse --url https://ntfy.sh/mytopic/sse --timeout 1h
 ```
 
 ```json
-{"event":"match","ts":"2026-12-11T04:44:11.201Z","seq":1,"condition":"default","source":"sse","target":"https://ntfy.sh/mytopic/sse","matched":{"default":"true"},"payload":{"id":"Xb2kQ1vZ","time":1797000251,"event":"message","topic":"mytopic","message":"approved, go ahead"}}
+{"event":"match","ts":"2026-12-11T04:44:11.201Z","seq":1,"condition":"default","source":"sse","target":"https://ntfy.sh/mytopic/sse","matched":{"default":"true"},"untrusted":true,"payload":{"id":"Xb2kQ1vZ","time":1797000251,"event":"message","topic":"mytopic","message":"approved, go ahead"}}
 ```
 
 **Syntax-checked by tests** (it talks to the public internet). ntfy sends

@@ -34,6 +34,10 @@ install: ## install the binary into $(GOBIN) (or $(GOPATH)/bin)
 test: ## run the test suite
 	$(GO) test ./...
 
+.PHONY: test-pg-docker
+test-pg-docker: ## run the pg integration tests against a real PostgreSQL in docker (needs a daemon)
+	CGO_ENABLED=0 $(GO) test -tags pgdocker -count=1 ./internal/source/pgsrc/
+
 .PHONY: race
 race: ## run the test suite under the race detector (needs cgo)
 	CGO_ENABLED=1 $(GO) test -race ./...

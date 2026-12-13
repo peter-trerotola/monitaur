@@ -63,6 +63,22 @@ type Defaults struct {
 	// MaxPayload caps the bytes read from one observation. Zero means the
 	// source's own default.
 	MaxPayload int64 `yaml:"max_payload" json:"max_payload"`
+	// Absent inverts what the run waits for: the condition fires when
+	// nothing matched for a whole Window, and any match resets it. It
+	// requires a window, and excludes MinCount.
+	Absent bool `yaml:"absent" json:"absent"`
+	// MinCount fires only once this many matches land inside one sliding
+	// Window. Zero leaves rate watching off; it requires a window, and
+	// excludes Absent.
+	MinCount int `yaml:"min_count" json:"min_count"`
+	// Window is the span the two vigilance modes measure over. It means
+	// nothing, and is refused, without one of them.
+	Window Duration `yaml:"window" json:"window"`
+	// Payload selects how much of an observation a match event carries:
+	// "full" (the default), "extracted" (only the named extract fields) or
+	// "none". It is a security control: see the threat model in
+	// SECURITY.md.
+	Payload string `yaml:"payload" json:"payload"`
 }
 
 // Condition is one declared wait: where to look, and what about it counts as
@@ -136,6 +152,26 @@ type Condition struct {
 	// PingInterval is how often the ws source pings for liveness. Zero
 	// means the source's own default; a negative value disables pinging.
 	PingInterval Duration `yaml:"ping_interval" json:"ping_interval"`
+	// DSN is the PostgreSQL connection string the pg source dials. It
+	// carries a password, so it must be a credential reference such as
+	// "env:DATABASE_URL" rather than a literal.
+	DSN string `yaml:"dsn" json:"dsn"`
+	// Channels are the NOTIFY channels the pg source LISTENs on. It may be
+	// written as a single string or as a list.
+	Channels Strings `yaml:"channels" json:"channels"`
+	// Query is the SQL the pg source runs each interval instead of
+	// listening. Its rows are the items of one observation.
+	Query string `yaml:"query" json:"query"`
+	// Listen is the host:port the webhook source binds. A port of 0 asks
+	// the kernel for a free one, which is reported as a log event.
+	Listen string `yaml:"listen" json:"listen"`
+	// HMACSecret is the shared secret the webhook source verifies a
+	// request signature with. Like every credential it must be a
+	// reference, not a literal.
+	HMACSecret string `yaml:"hmac_secret" json:"hmac_secret"`
+	// HMACHeader is the header carrying that signature. Empty means the
+	// GitHub spelling, X-Hub-Signature-256.
+	HMACHeader string `yaml:"hmac_header" json:"hmac_header"`
 	// Token is the credential this source authenticates with. It must be a
 	// credential reference or a template, never a literal secret.
 	Token string `yaml:"token" json:"token"`
@@ -189,7 +225,7 @@ type Condition struct {
 
 // Sources lists the source kinds a condition may name, in a stable order so
 // that error messages read the same every time.
-var Sources = []string{"http", "file", "exec", "sse", "ws", "grpc", "mcp", "github"}
+var Sources = []string{"http", "file", "exec", "sse", "ws", "grpc", "mcp", "github", "pg", "webhook"}
 
 // Matchers lists the body matcher fields, in a stable order. At most one may
 // be set on a condition; [Condition.Status] is not in this list because it
@@ -208,19 +244,26 @@ type spec struct {
 	// that a matcher is optional: a file changed, a stream delivered a
 	// frame.
 	discrete bool
+	// streams reports whether the item-streaming fields apply even though
+	// the source is discrete. Exactly one source needs this: pg both
+	// pushes (a NOTIFY is the event) and polls (a query's rows are items),
+	// and the fields belong to the second mode.
+	streams bool
 }
 
 // specs is the per-source field contract. Beyond what is listed here every
 // source also accepts "negate", "extract", "interval" and "timeout".
 var specs = map[string]spec{
-	"http":   {require: []string{"url"}, accept: []string{"method", "headers", "send", "token"}, matchers: []string{"regex", "jq", "css", "jsonpath"}},
-	"file":   {require: []string{"path"}, matchers: []string{"regex", "jq", "jsonpath", "glob"}, discrete: true},
-	"exec":   {require: []string{"cmd"}, matchers: []string{"regex", "jq", "jsonpath"}},
-	"sse":    {require: []string{"url"}, accept: []string{"headers", "token"}, matchers: []string{"regex", "jq", "jsonpath"}, discrete: true},
-	"ws":     {require: []string{"url"}, accept: []string{"headers", "send", "token", "ping_interval"}, matchers: []string{"regex", "jq", "jsonpath"}, discrete: true},
-	"grpc":   {require: []string{"addr", "method"}, accept: []string{"send", "request", "proto", "reflection", "mode", "token"}, matchers: []string{"regex", "jq", "jsonpath"}},
-	"mcp":    {require: []string{"tool"}, accept: []string{"server_cmd", "url", "config_ref", "args", "env", "headers", "token"}, matchers: []string{"regex", "jq", "jsonpath"}},
-	"github": {require: []string{"repo"}, accept: []string{"event", "pr", "workflow", "transport", "token"}, matchers: []string{"regex", "jq", "jsonpath"}, discrete: true},
+	"http":    {require: []string{"url"}, accept: []string{"method", "headers", "send", "token"}, matchers: []string{"regex", "jq", "css", "jsonpath"}},
+	"file":    {require: []string{"path"}, matchers: []string{"regex", "jq", "jsonpath", "glob"}, discrete: true},
+	"exec":    {require: []string{"cmd"}, matchers: []string{"regex", "jq", "jsonpath"}},
+	"sse":     {require: []string{"url"}, accept: []string{"headers", "token"}, matchers: []string{"regex", "jq", "jsonpath"}, discrete: true},
+	"ws":      {require: []string{"url"}, accept: []string{"headers", "send", "token", "ping_interval"}, matchers: []string{"regex", "jq", "jsonpath"}, discrete: true},
+	"grpc":    {require: []string{"addr", "method"}, accept: []string{"send", "request", "proto", "reflection", "mode", "token"}, matchers: []string{"regex", "jq", "jsonpath"}},
+	"mcp":     {require: []string{"tool"}, accept: []string{"server_cmd", "url", "config_ref", "args", "env", "headers", "token"}, matchers: []string{"regex", "jq", "jsonpath"}},
+	"github":  {require: []string{"repo"}, accept: []string{"event", "pr", "workflow", "transport", "token"}, matchers: []string{"regex", "jq", "jsonpath"}, discrete: true},
+	"pg":      {require: []string{"dsn"}, accept: []string{"channels", "query"}, matchers: []string{"regex", "jq", "jsonpath"}, discrete: true, streams: true},
+	"webhook": {require: []string{"listen"}, accept: []string{"path", "hmac_secret", "hmac_header"}, matchers: []string{"regex", "jq", "jsonpath"}, discrete: true},
 }
 
 // streamFields are the item-streaming fields. They belong to every source
@@ -228,6 +271,10 @@ var specs = map[string]spec{
 // restate an item it already delivered. A discrete source has no use for them:
 // its observation is already the event.
 var streamFields = []string{"items", "key", "cursor", "emit", "fingerprint", "fingerprint_cap"}
+
+// PayloadModes are the values [Defaults.Payload] may take, mirroring the
+// engine's own modes. Empty means the first of them.
+var PayloadModes = []string{"full", "extracted", "none"}
 
 // EmitModes are the values [Condition.Emit] may take, mirroring the engine's
 // own modes. Empty means the first of them.
@@ -770,6 +817,7 @@ func (f *File) Validate() error {
 		{"defaults.interval", f.Defaults.Interval},
 		{"defaults.debounce", f.Defaults.Debounce},
 		{"defaults.keepalive", f.Defaults.Keepalive},
+		{"defaults.window", f.Defaults.Window},
 	} {
 		if d.val < 0 {
 			errs.addf(d.name, "must not be negative, got %s", d.val)
@@ -778,6 +826,10 @@ func (f *File) Validate() error {
 	if f.Defaults.MaxPayload < 0 {
 		errs.addf("defaults.max_payload", "must not be negative, got %d", f.Defaults.MaxPayload)
 	}
+	if f.Defaults.Payload != "" {
+		checkOneOf("defaults.payload", f.Defaults.Payload, PayloadModes, &errs)
+	}
+	f.Defaults.validateVigilance(&errs)
 	if len(f.Conditions) == 0 {
 		errs.addf("conditions", "a config must declare at least one condition")
 	}
@@ -788,6 +840,27 @@ func (f *File) Validate() error {
 
 	errs.sortByPath()
 	return errs.err()
+}
+
+// validateVigilance checks the two window modes against each other, in the
+// same words the engine uses: a document that cannot be run must fail `check`
+// rather than fail three minutes into a wait.
+func (d Defaults) validateVigilance(errs *ErrorList) {
+	if d.MinCount < 0 {
+		errs.addf("defaults.min_count", "must not be negative, got %d", d.MinCount)
+	}
+	switch {
+	case d.Absent && d.MinCount > 0:
+		errs.addf("defaults", "absent and min_count are opposite readings of the same window; "+
+			"use absent to wait for silence or min_count to wait for a rate, not both")
+	case d.Absent && d.Window <= 0:
+		errs.addf("defaults.window", "absent needs a window to be absent for")
+	case d.MinCount > 0 && d.Window <= 0:
+		errs.addf("defaults.window", "min_count needs a window to count within")
+	case d.Window > 0 && !d.Absent && d.MinCount == 0:
+		errs.addf("defaults.window", "a window describes either an absence or a minimum count; "+
+			"set absent or min_count alongside it")
+	}
 }
 
 // set reports which of a condition's optional fields are filled in.
@@ -823,6 +896,13 @@ func (c Condition) set() map[string]bool {
 		"emit":            c.Emit != "",
 		"fingerprint":     c.Fingerprint != "",
 		"fingerprint_cap": c.FingerprintCap != 0,
+
+		"dsn":         c.DSN != "",
+		"channels":    len(c.Channels) > 0,
+		"query":       c.Query != "",
+		"listen":      c.Listen != "",
+		"hmac_secret": c.HMACSecret != "",
+		"hmac_header": c.HMACHeader != "",
 
 		"token":    c.Token != "",
 		"regex":    c.Regex != "",
@@ -918,7 +998,7 @@ func (c Condition) validate(path, name string, errs *ErrorList) {
 	if statusSources[c.Source] {
 		allowed["status"] = true
 	}
-	if !sp.discrete {
+	if !sp.discrete || sp.streams {
 		for _, k := range streamFields {
 			allowed[k] = true
 		}
@@ -1014,8 +1094,13 @@ func (c Condition) validate(path, name string, errs *ErrorList) {
 		errs.addf(join(path, "pr"), "must be a positive pull request number, got %d", c.PR)
 	}
 
-	if c.Source == "mcp" {
+	switch c.Source {
+	case "mcp":
 		c.validateMCP(path, set, errs)
+	case "pg":
+		c.validatePG(path, set, errs)
+	case "webhook":
+		c.validateWebhook(path, set, errs)
 	}
 
 	if c.Interval < 0 {
@@ -1102,6 +1187,52 @@ func (c Condition) validateMCP(path string, set map[string]bool, errs *ErrorList
 	}
 }
 
+// validatePG checks the rules only the pg source has: a connection string
+// that is a reference rather than a password in a file, and exactly one of the
+// two ways to observe a database.
+func (c Condition) validatePG(path string, set map[string]bool, errs *ErrorList) {
+	if set["dsn"] && !IsCredentialRef(c.DSN) {
+		// A DSN is a credential, not a field that merely might hold
+		// one: "postgres://user:pw@host/db" *is* a password. So it is
+		// held to a stricter rule than a token, which may also be a
+		// template — only a reference will do, because a reference is
+		// the one form that never reaches a config file, a shell
+		// history or a process listing.
+		errs.addf(join(path, "dsn"), "source \"pg\" takes its connection string by reference only (%s), "+
+			"such as env:DATABASE_URL: a DSN carries a password", strings.Join(credentialSchemes, " "))
+	}
+	switch {
+	case set["channels"] && set["query"]:
+		errs.addf(path, "source \"pg\" either listens or polls: use channels for LISTEN/NOTIFY "+
+			"or query for a polled statement, not both")
+	case !set["channels"] && !set["query"]:
+		errs.addf(path, "source \"pg\" needs something to observe: channels to LISTEN on, or a query to poll")
+	}
+	for i, ch := range c.Channels {
+		if strings.TrimSpace(ch) == "" {
+			errs.addf(fmt.Sprintf("%s.channels[%d]", path, i), "a channel name must not be blank")
+		}
+	}
+	if set["query"] && strings.TrimSpace(c.Query) == "" {
+		errs.addf(join(path, "query"), "must not be blank; it is the SQL polled on each interval")
+	}
+}
+
+// validateWebhook checks the rules only the webhook source has: a signature
+// header means nothing without a secret, and a secret is a reference.
+func (c Condition) validateWebhook(path string, set map[string]bool, errs *ErrorList) {
+	if set["hmac_secret"] {
+		checkCredential(join(path, "hmac_secret"), c.HMACSecret, errs)
+	}
+	if set["hmac_header"] && !set["hmac_secret"] {
+		errs.addf(join(path, "hmac_header"), "hmac_header names the header a signature arrives in, "+
+			"which is only checked when hmac_secret says what to check it against")
+	}
+	if set["path"] && !strings.HasPrefix(c.Path, "/") {
+		errs.addf(join(path, "path"), "must begin with \"/\", got %q", c.Path)
+	}
+}
+
 // credentialEnvName reports whether an environment variable name carries a
 // credential, and so must not hold a literal. It is the same judgement
 // [credentialHeader] makes, over the names MCP servers actually use.
@@ -1131,7 +1262,7 @@ func sourceFields(source string) []string {
 	if statusSources[source] {
 		add("status")
 	}
-	if !sp.discrete {
+	if !sp.discrete || sp.streams {
 		add(streamFields...)
 	}
 	add("negate", "extract", "interval", "timeout")
@@ -1414,6 +1545,17 @@ type FlagInput struct {
 	// and ws the url *is* the target, and routing both through one field
 	// would make `--tool` and `--url` fight over it.
 	ServerURL string
+	// DSN, Channels and Query are the pg source's own flags.
+	DSN      string
+	Channels []string
+	Query    string
+	// Listen, Path, HMACSecret and HMACHeader are the webhook source's own
+	// flags. Path is spelled apart from the target because the webhook
+	// source's target is the address it binds.
+	Listen     string
+	Path       string
+	HMACSecret string
+	HMACHeader string
 	// PingInterval is the ws source's liveness cadence, as the user typed
 	// it. A negative value disables pinging, so unlike the other durations
 	// it is not required to be positive.
@@ -1453,6 +1595,15 @@ type FlagInput struct {
 	Mode string
 	// MaxPayload caps the bytes read from one observation.
 	MaxPayload int64
+
+	// Absent, MinCount and Window are the vigilance flags: wait for a
+	// silence, or for a rate, over a window.
+	Absent   bool
+	MinCount int
+	Window   string
+	// Payload is how much of an observation a match event carries:
+	// "full", "extracted" or "none".
+	Payload string
 }
 
 // FlagConfig builds a validated single-condition [File] from flag-shaped
@@ -1488,6 +1639,10 @@ func FlagConfig(in FlagInput) (*File, error) {
 			Debounce:   dur("debounce", in.Debounce),
 			Keepalive:  dur("keepalive", in.Keepalive),
 			MaxPayload: in.MaxPayload,
+			Absent:     in.Absent,
+			MinCount:   in.MinCount,
+			Window:     dur("window", in.Window),
+			Payload:    in.Payload,
 		},
 	}
 
@@ -1517,6 +1672,13 @@ func FlagConfig(in FlagInput) (*File, error) {
 		URL:          in.ServerURL,
 		Args:         in.Args,
 		Env:          in.Env,
+
+		DSN:        in.DSN,
+		Channels:   Strings(in.Channels),
+		Query:      in.Query,
+		Listen:     in.Listen,
+		HMACSecret: in.HMACSecret,
+		HMACHeader: in.HMACHeader,
 
 		Regex:    in.Regex,
 		JQ:       in.JQ,
@@ -1557,7 +1719,17 @@ func FlagConfig(in FlagInput) (*File, error) {
 			c.Tool = target
 		case "github":
 			c.Repo = target
+		case "pg":
+			c.DSN = target
+		case "webhook":
+			c.Listen = target
 		}
+	}
+	// The webhook source's path is a flag of its own rather than its
+	// target, so it is routed here; for the file source the path *is* the
+	// target and this field stays empty.
+	if in.Path != "" {
+		c.Path = in.Path
 	}
 
 	if err := errs.err(); err != nil {

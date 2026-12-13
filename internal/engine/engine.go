@@ -111,6 +111,18 @@ type Options struct {
 	// conventional value to pass. This is a within-run sliding window,
 	// independent of the state store's permanent across-run dedupe.
 	DedupWindow time.Duration
+	// Absent inverts what the run waits for: the condition fires when
+	// *nothing* matched for a whole [Options.Window], and any match resets
+	// the window. It requires a window, and excludes MinCount. See the
+	// vigilance primitives in vigilance.go.
+	Absent bool
+	// MinCount fires only once this many matches have landed inside one
+	// sliding [Options.Window]. Below one it is off. It requires a window,
+	// and excludes Absent.
+	MinCount int
+	// Window is the span both vigilance primitives measure over. It is
+	// meaningless, and refused, without one of them.
+	Window time.Duration
 	// Clock supplies time. Nil means the wall clock.
 	Clock clock.Clock
 	// Encoder writes events. Nil discards them.
@@ -121,8 +133,16 @@ type Options struct {
 	// Backoff controls source restart delays. The zero value uses the
 	// documented defaults.
 	Backoff Backoff
-	// IncludePayload attaches the observation body to match events.
+	// IncludePayload attaches the observation body to match events. It is
+	// the older spelling of Payload: when Payload is empty, true means
+	// [PayloadFull] and false means [PayloadNone].
 	IncludePayload bool
+	// Payload selects how much of an observation a match event carries.
+	// Empty defers to IncludePayload. See [PayloadMode], and the reason
+	// the narrow modes exist: a payload is attacker-authored text being
+	// handed to an agent, so the amount of it that travels is a security
+	// decision.
+	Payload PayloadMode
 }
 
 // Result summarises how a run ended.
@@ -161,6 +181,12 @@ func (o Options) Validate() error {
 	}
 	if o.KeepaliveInterval < 0 {
 		return fmt.Errorf("%w: negative keepalive interval %s", ErrUsage, o.KeepaliveInterval)
+	}
+	if err := o.validateVigilance(); err != nil {
+		return err
+	}
+	if err := o.Payload.validate(); err != nil {
+		return fmt.Errorf("%w: %w", ErrUsage, err)
 	}
 	seen := make(map[string]struct{}, len(o.Conditions))
 	for i, c := range o.Conditions {
@@ -227,6 +253,7 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 		batch:    newBatcher(opts),
 		dedup:    newDedupe(opts.DedupWindow),
 		trackers: newTrackers(opts),
+		win:      newWindow(opts),
 	}
 	res, err := r.run(ctx)
 
@@ -251,9 +278,23 @@ type runner struct {
 	// Options.Conditions. An entry is nil for a condition that does not
 	// split its payload into items.
 	trackers []*tracker
+	// win is the sliding match-count window, nil unless the run aggregates.
+	win *window
 
+	// matches counts the match events written, which is what Result
+	// reports. fires counts the ones that count towards satisfaction: the
+	// two differ only when a minimum count is set, where the matches below
+	// the threshold are reported but do not end the run.
 	matches int
+	fires   int
 	seq     int
+
+	// lastMatch is when the run last matched, and hasMatch whether it ever
+	// did; lastActivity is the point an absence window measures silence
+	// from. See vigilance.go.
+	lastMatch    time.Time
+	hasMatch     bool
+	lastActivity time.Time
 
 	// lastWrite is when the most recent event was written. The keepalive
 	// cadence measures from it, so a run producing real events does not
@@ -315,6 +356,7 @@ func (r *runner) run(ctx context.Context) (Result, error) {
 	if r.opts.KeepaliveInterval > 0 {
 		keepaliveCh = r.clk.After(r.opts.KeepaliveInterval)
 	}
+	absenceCh := r.armAbsence()
 
 	for {
 		select {
@@ -340,6 +382,26 @@ func (r *runner) run(ctx context.Context) (Result, error) {
 			// should not abort an otherwise healthy wait.
 			_ = r.emit(event.New(event.KindKeepalive, r.clk.Now()))
 			keepaliveCh = r.clk.After(r.opts.KeepaliveInterval)
+
+		case <-absenceCh:
+			next, satisfied, err := r.onAbsence()
+			if err != nil {
+				return Result{
+					ExitCode: ExitRuntimeError,
+					Reason:   err.Error(),
+					Matches:  r.matches,
+				}, err
+			}
+			if satisfied {
+				// The silence is the awaited event, so this is
+				// a clean, matched exit like any other.
+				return Result{
+					ExitCode: ExitMatched,
+					Reason:   "absent",
+					Matches:  r.matches,
+				}, nil
+			}
+			absenceCh = next
 
 		case err := <-errCh:
 			// Only fatal errors reach the main loop; retryable ones
@@ -564,15 +626,36 @@ func (r *runner) handleBatch(idx int, batch []source.Observation, batched bool, 
 			if v.it.dups > 0 {
 				c.extracted = setMeta(c.extracted, MetaDupsCollapsed, itoa(v.it.dups))
 			}
+			// The sliding window is told about every match, and
+			// reports whether this one completed the threshold. A
+			// run with no minimum count has no window, and every
+			// match completes a threshold of one.
+			now := r.clk.Now()
+			count, reached := r.win.record(now)
+			if reached && r.win != nil {
+				c.extracted = setMeta(c.extracted, MetaCount, itoa(count))
+				c.extracted = setMeta(c.extracted, MetaWindow, r.opts.Window.String())
+			}
 			// Record the dedupe key before printing, for the same
 			// reason the state store checkpoints before printing:
 			// the window must never claim an event was not emitted
 			// when it was.
-			r.dedup.record(c.obs, r.clk.Now())
+			r.dedup.record(c.obs, now)
 			if err := r.emitMatch(name, c.obs, c.extracted, v.it); err != nil {
 				return false, err
 			}
 			r.matches++
+			// Any match resets an absence window, whether or not it
+			// was enough to satisfy a minimum count: something did
+			// arrive, so this is not a silence.
+			r.noteMatch(now)
+			// In absence mode the awaited event is the silence, so
+			// an observed match never satisfies the run: it is
+			// reported — a heartbeat is worth seeing — and it resets
+			// the window, but only the window expiring ends the wait.
+			if reached && !r.opts.Absent {
+				r.fires++
+			}
 			emitted++
 			fired[idx] = true
 		}
@@ -586,7 +669,7 @@ func (r *runner) handleBatch(idx int, batch []source.Observation, batched bool, 
 		}
 	}
 
-	if r.matches < r.want {
+	if r.fires < r.want {
 		return false, nil
 	}
 	if r.mode == ModeAll {
@@ -624,6 +707,13 @@ func (r *runner) evaluate(cond Condition, name string, obs source.Observation) *
 		}
 		if !v.Matched {
 			return nil
+		}
+		// In the narrowest payload mode the matchers still decide, but
+		// nothing they read out of the observation travels: the event
+		// reports the fact of a match and the engine's own metadata,
+		// and no attacker-authored text at all.
+		if r.payloadMode() == PayloadNone {
+			continue
 		}
 		for k, val := range v.Extracted {
 			extracted[k] = val
@@ -681,7 +771,10 @@ func (r *runner) emitMatch(name string, obs source.Observation, extracted map[st
 	if len(extracted) > 0 {
 		ev.Extracted = extracted
 	}
-	if r.opts.IncludePayload {
+	// The classification travels with the event, so a consumer can branch
+	// on it without a table of source kinds of its own.
+	ev.Untrusted = source.Untrusted(obs.Source)
+	if r.payloadMode() == PayloadFull {
 		ev.Payload = event.EncodePayload(obs.Body)
 	}
 

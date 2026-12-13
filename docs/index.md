@@ -7,8 +7,9 @@ title: Home
 
 **🦖 The dinosaur that eats everything and spits out only what you want.**
 monitaurus devours every event stream it can reach — **any MCP server's
-tools**, http, files, commands, sse, websockets, grpc, github — and emits only
-the events that match, as NDJSON.
+tools**, http, files, commands, sse, websockets, grpc, github, Postgres
+`LISTEN` and inbound webhooks — and emits only the events that match, as
+NDJSON.
 
 It is a single static Go binary that blocks until something happens in the
 outside world — someone replies in Slack, a Linear issue closes, an HTTP
@@ -17,7 +18,7 @@ line. An agent pays for the answer instead of paying for a polling loop.
 
 Anything with an **MCP server** — Slack, Linear, Jira, Sentry, Grafana,
 GitHub, Postgres, your own — is waitable without writing a source, which makes
-`mcp` the widest of the eight and usually the one you want.
+`mcp` the widest of the ten and usually the one you want.
 
 ## The 10-second demo
 
@@ -31,7 +32,7 @@ $ monitaurus wait mcp --config-ref ~/.claude.json#slack \
     --items '.messages[]' --key .ts --cursor .ts --emit new \
     --timeout 4h
 {"event":"open","ts":"2026-12-12T05:02:44.610Z","condition":"default"}
-{"event":"match","ts":"2026-12-12T05:06:11.204Z","seq":1,"condition":"default","source":"mcp","target":"get_channel_history@slack-mcp-server","matched":{"default":"true"},"item_key":"1797003766.000400","cursor":"1797003766.000400","payload":{"user":"U024BE7LH","text":"ship it","ts":"1797003766.000400"}}
+{"event":"match","ts":"2026-12-12T05:06:11.204Z","seq":1,"condition":"default","source":"mcp","target":"get_channel_history@slack-mcp-server","matched":{"default":"true"},"item_key":"1797003766.000400","cursor":"1797003766.000400","untrusted":true,"payload":{"user":"U024BE7LH","text":"ship it","ts":"1797003766.000400"}}
 {"event":"done","ts":"2026-12-12T05:06:11.204Z","exit_code":0,"reason":"matched"}
 $ echo $?
 0
@@ -54,6 +55,30 @@ $ echo $?
 
 One process, one answer, one line to parse. On timeout the exit code is 124 and
 nothing else changes about how you read it.
+
+## Four kinds of vigilance
+
+Waiting is not one question. monitaurus answers four, and the last three are
+the ones a polling loop cannot express at all:
+
+```sh
+# presence — the thing happened
+monitaurus wait file --path app.log --regex ERROR
+
+# absence — the thing did NOT happen, and that is the news
+monitaurus wait exec --cmd 'gh run list --limit 1 --json status' --jq '.[0].status=="completed"' --absent --window 30m
+
+# rate — it happened enough times to matter
+monitaurus wait file --path app.log --regex ERROR --min-count 5 --window 10m
+
+# push — it came to us; nothing polled anything
+monitaurus wait pg --dsn env:DATABASE_URL --listen deploys --jq '.env=="prod"'
+```
+
+`--absent` fires when nothing matched for a whole window, and any match resets
+it — a dead man's switch, where `wait` exits 0 because the silence *is* the
+awaited event. `--min-count` fires on the Nth match inside a sliding window.
+Both are engine primitives, so they work on every source, push ones included.
 
 > **Measured, not promised:** in a head-to-head benchmark, a Claude agent that
 > polled for a 45-second deploy spent **5.1× the input tokens and 2.4× the
@@ -106,14 +131,18 @@ hook that refuses hand-rolled polling loops — lives in
 - **[Wire format](schema.md)** — the full event envelope field reference, the
   exit-code contract, `--ack` replay semantics, debounce, dedup, and the
   new-only delivery rules.
-- **[Credentials and secrets](security.md)** — why no credential is ever an argv
-  element, the credential reference schemes, and what redaction covers.
+- **[Security](security.md)** — the untrusted-payload threat model (monitaurus
+  as a prompt-injection conduit, and the `--payload extracted` / `untrusted`
+  controls that narrow it), why no credential is ever an argv element, the
+  reference schemes, and what redaction covers.
 
-## The eight sources
+## The ten sources
 
 | Source | Target |
 | --- | --- |
 | **`mcp`** | **`tool@server`, called each `--interval` — any MCP server** |
+| `webhook` | a bound `host:port` plus a path — **each POST is an event** |
+| `pg` | a DSN reference plus `--listen CHANNEL` — **each NOTIFY is an event** |
 | `file` | path, directory or `**` glob |
 | `exec` | command line, re-run each `--interval` |
 | `http` | URL, polled each `--interval` |

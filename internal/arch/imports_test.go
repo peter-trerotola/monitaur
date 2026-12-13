@@ -209,6 +209,74 @@ func TestImportLayering(t *testing.T) {
 	}
 }
 
+// TestEverySourceIsALeaf applies the source rule to every source package
+// rather than to internal/source alone.
+//
+// The rule that matters is not "the contract package does not decide" but "no
+// *source* decides": a source observes the outside world and emits raw
+// observations, and the moment one can reach the matchers or the engine it can
+// start deciding what counts, which is the one thing sources must never do.
+// Writing it as a sweep means a source added in a later wave is covered on the
+// day it lands, instead of on the day somebody remembers to extend a list.
+func TestEverySourceIsALeaf(t *testing.T) {
+	g := load(t)
+	prefix := module + "/internal/source/"
+
+	deny := []string{
+		module + "/internal/match",
+		module + "/internal/engine",
+		module + "/internal/config",
+		module + "/cmd/monitaurus",
+	}
+
+	var found int
+	for pkg := range g {
+		if !strings.HasPrefix(pkg, prefix) {
+			continue
+		}
+		found++
+		reachable := g.closure(pkg)
+		for _, bad := range deny {
+			if reachable[bad] {
+				t.Errorf("source %s must not import %s (sources observe; they must not decide or orchestrate)\n  chain: %s",
+					pkg, bad, strings.Join(g.path(pkg, bad), " -> "))
+			}
+		}
+	}
+	if found < 10 {
+		t.Errorf("swept only %d source packages; the walk is probably not finding them", found)
+	}
+}
+
+// TestPushSourceDependenciesAreDeclared pins the dependency sets of the two
+// push sources, the way the mcp source's are pinned: both reach outside the
+// process in ways the other sources do not — one holds a database connection,
+// the other binds a port — so what they are allowed to depend on is worth
+// stating rather than inferring.
+func TestPushSourceDependenciesAreDeclared(t *testing.T) {
+	g := load(t)
+
+	// Neither push source resolves its own credentials: the DSN and the
+	// HMAC secret arrive already resolved from the one layer that owns
+	// secret resolution, which is why internal/secret is absent here.
+	allowed := map[string]bool{
+		module + "/internal/source": true,
+		module + "/internal/clock":  true,
+	}
+	for _, name := range []string{"pgsrc", "webhooksrc"} {
+		pkg := module + "/internal/source/" + name
+		if _, ok := g[pkg]; !ok {
+			t.Errorf("package %s not found in the module", pkg)
+			continue
+		}
+		for dep := range g.closure(pkg) {
+			if !allowed[dep] {
+				t.Errorf("%s reaches %s, which is not in its declared dependency set", pkg, dep)
+			}
+		}
+	}
+}
+
 // TestNothingImportsCmd keeps the command package a leaf, so the whole program
 // stays usable as a library.
 func TestNothingImportsCmd(t *testing.T) {

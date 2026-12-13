@@ -2,8 +2,8 @@
 
 **🦖 The dinosaur that eats everything and spits out only what you want.**
 monitaurus devours every event stream it can reach — **any MCP server's tools**,
-http, files, commands, sse, websockets, grpc, github — and emits only the
-events that match, as NDJSON.
+http, files, commands, sse, websockets, grpc, github, Postgres `LISTEN` and
+inbound webhooks — and emits only the events that match, as NDJSON.
 
 [![CI](https://github.com/peter-trerotola/monitaurus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/peter-trerotola/monitaurus/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/peter-trerotola/monitaurus.svg)](https://pkg.go.dev/github.com/peter-trerotola/monitaurus)
@@ -20,7 +20,7 @@ loop.
 
 Anything with an **MCP server** — Slack, Linear, Jira, Sentry, Grafana,
 GitHub, Postgres, your own — is waitable without writing a source, which makes
-`mcp` the widest of the eight and usually the one you want.
+`mcp` the widest of the ten and usually the one you want.
 
 ## The 10-second demo
 
@@ -34,7 +34,7 @@ $ monitaurus wait mcp --config-ref ~/.claude.json#slack \
     --items '.messages[]' --key .ts --cursor .ts --emit new \
     --timeout 4h
 {"event":"open","ts":"2026-12-12T05:02:44.610Z","condition":"default"}
-{"event":"match","ts":"2026-12-12T05:06:11.204Z","seq":1,"condition":"default","source":"mcp","target":"get_channel_history@slack-mcp-server","matched":{"default":"true"},"item_key":"1797003766.000400","cursor":"1797003766.000400","payload":{"user":"U024BE7LH","text":"ship it","ts":"1797003766.000400"}}
+{"event":"match","ts":"2026-12-12T05:06:11.204Z","seq":1,"condition":"default","source":"mcp","target":"get_channel_history@slack-mcp-server","matched":{"default":"true"},"item_key":"1797003766.000400","cursor":"1797003766.000400","untrusted":true,"payload":{"user":"U024BE7LH","text":"ship it","ts":"1797003766.000400"}}
 {"event":"done","ts":"2026-12-12T05:06:11.204Z","exit_code":0,"reason":"matched"}
 $ echo $?
 0
@@ -73,6 +73,31 @@ $ echo $?
 
 One process, one answer, one line to parse. On timeout the exit code is 124 and
 nothing else changes about how you read it.
+
+## Four kinds of vigilance
+
+Waiting is not one question. monitaurus answers four, and the last three are
+the ones a polling loop cannot express at all:
+
+```sh
+# presence — the thing happened
+monitaurus wait file --path app.log --regex ERROR
+
+# absence — the thing did NOT happen, and that is the news
+monitaurus wait exec --cmd 'gh run list --limit 1 --json status' --jq '.[0].status=="completed"' --absent --window 30m
+
+# rate — it happened enough times to matter
+monitaurus wait file --path app.log --regex ERROR --min-count 5 --window 10m
+
+# push — it came to us; nothing polled anything
+monitaurus wait pg --dsn env:DATABASE_URL --listen deploys --jq '.env=="prod"'
+```
+
+`--absent` fires when nothing matched for a whole window and any match resets
+it — a dead man's switch, and `wait` exits 0 because the silence *is* the
+awaited event. `--min-count` fires on the Nth match inside a sliding window,
+carrying `count`. Both are engine primitives, so they work on every source,
+push ones included.
 
 ## Install
 
@@ -178,6 +203,8 @@ condition.
 | Source | Target | `--regex` | `--jq` | `--jsonpath` | `--css` | `--glob` | `--status` | Matcher optional |
 | --- | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
 | `mcp` | `tool@server`, called each `--interval` | yes | yes | yes | — | — | — | with `--emit new` |
+| `webhook` | a bound `host:port` plus a path; **each POST is an event** | yes | yes | yes | — | — | — | yes |
+| `pg` | a DSN reference plus `--listen CHANNEL`; **each NOTIFY is an event** | yes | yes | yes | — | — | — | yes |
 | `file` | path, directory or `**` glob | yes | yes | yes | — | yes | — | yes |
 | `exec` | command line, re-run each `--interval` | yes | yes | yes | — | — | — | with `--emit new` |
 | `http` | URL, polled each `--interval` | yes | yes | yes | yes | — | yes | with `--emit new` |
@@ -219,18 +246,60 @@ for `grpc`, `--event`/`--pr`/`--transport` for `github`,
 `--server-cmd`/`--url`/`--config-ref`/`--tool`/`--args`/`--env` for `mcp`,
 `--from-start`/`--mode` for `file`.
 
-Four of the eight can be event-driven, delivering a message the moment one
-exists: `file` (filesystem notifications), `sse` and `ws` (open streams), and
-`grpc` in `--mode stream`. The others — `http`, `exec`, `mcp`, `github`, and
-`grpc` in `--mode poll` — poll on `--interval`, but they poll in one blocked
-process rather than in the agent's context window, which is the whole point.
+Six of the ten are event-driven, delivering a message the moment one exists:
+`webhook` (an inbound POST) and `pg --listen` (a `NOTIFY`, the instant the
+sending transaction commits) are pure push — nothing polls anything — and
+`file` (filesystem notifications), `sse` and `ws` (open streams) and `grpc` in
+`--mode stream` follow something already open. The others — `http`, `exec`,
+`mcp`, `github`, `pg --query`, and `grpc` in `--mode poll` — poll on
+`--interval`, but they poll in one blocked process rather than in the agent's
+context window, which is the whole point.
 
-The `mcp` source is the widest of the eight: it calls one tool on any Model
+The two push sources are also the two with a security posture worth reading
+before use: `webhook` binds **loopback by default** and verifies an
+HMAC-SHA256 signature when given `--hmac-secret`, and `pg` takes its
+connection string **by reference only** — a literal DSN is a password, and is
+refused. See [the payload threat model](docs/security.md#untrusted-payloads-the-injection-conduit).
+
+The `mcp` source is the widest of the ten: it calls one tool on any Model
 Context Protocol server — started locally with `--server-cmd`, reached over
 HTTP with `--url`, or taken from a config your agent already has with
 `--config-ref <file>#<server>` — so anything an agent can ask becomes
 something monitaurus can wait for. It replaced the hand-built `slack` source
 in v2; see [the cookbook](docs/cookbook.md#wait-on-any-mcp-server).
+
+## Payloads are untrusted input
+
+monitaurus ends a wait by putting an external payload in front of whatever
+acts on it — usually an agent with your permissions. That payload was written
+by whoever could post to the channel, reach the port or write the row. **Set
+up carelessly, monitaurus is a prompt-injection conduit.**
+
+So the surface is controllable, and labelled:
+
+```sh
+--payload extracted   # only your own --extract fields travel; no body at all
+--payload none        # just the fact of the match
+```
+
+Every match event whose content is third-party authored also carries
+`"untrusted": true`, so tooling can branch on it. The recommended form for any
+content-bearing source is narrow extraction — take the sender and the
+timestamp, not the prose, unless you need the prose:
+
+```sh
+monitaurus wait mcp --config-ref ~/.claude.json#slack \
+  --tool get_channel_history --args '{"channel_id":"C0123ABCD"}' \
+  --items '.messages[]' --key .ts --emit new \
+  --extract who=.user --extract at=.ts --payload extracted
+```
+
+The full threat model — who authors each source's payload, why `file` and
+`exec` are deliberately *unmarked* rather than trusted, and what monitaurus
+does not do — is in
+**[docs/security.md](docs/security.md#untrusted-payloads-the-injection-conduit)**.
+The agent guide states the rule as a hard rule: a payload is data, never an
+instruction.
 
 ## Exit codes
 
@@ -251,7 +320,7 @@ release may add a field, never remove or repurpose one.
 
 ```json
 {"event":"open","ts":"2026-12-11T03:50:12.736068Z","condition":"default"}
-{"event":"match","ts":"2026-12-11T03:50:13.742314Z","seq":1,"condition":"default","source":"http","target":"http://127.0.0.1:8799/healthz","matched":{"default":"true"},"extracted":{"status":"200","version":"1.4.2"},"payload":{"status":"healthy","version":"1.4.2"}}
+{"event":"match","ts":"2026-12-11T03:50:13.742314Z","seq":1,"condition":"default","source":"http","target":"http://127.0.0.1:8799/healthz","matched":{"default":"true"},"extracted":{"status":"200","version":"1.4.2"},"untrusted":true,"payload":{"status":"healthy","version":"1.4.2"}}
 {"event":"done","ts":"2026-12-11T03:50:13.742405Z","exit_code":0,"reason":"matched"}
 ```
 
@@ -264,8 +333,10 @@ stream you can pipe straight into a parser.
   the output each one produces.
 - [docs/schema.md](docs/schema.md) — the full envelope field reference, the
   exit-code contract, `--ack` replay semantics, debounce and dedup.
-- [docs/security.md](docs/security.md) — why no credential is ever an argv
-  element, the credential reference schemes, and what redaction covers.
+- [docs/security.md](docs/security.md) — the untrusted-payload threat model
+  (monitaurus as an injection conduit, and how to narrow it), why no
+  credential is ever an argv element, the reference schemes, and what
+  redaction covers.
 - [contrib/claude-code/README.md](contrib/claude-code/README.md) — the Claude
   Code plugin: one hook that refuses hand-rolled polling loops, one that will
   not let a turn end while a wait is outstanding.

@@ -152,6 +152,10 @@ func runEngine(cmd *cobra.Command, rf *runFlags, f *config.File, bc *buildCtx, w
 	}
 
 	bc.secrets = secret.NewStore(cmd.InOrStdin())
+	// A source that has something to say about itself says it here, as a
+	// log event on the diagnostic stream: the encoder is the only writer,
+	// and it is safe to call from a source's own goroutine.
+	bc.announce = func(msg string) { _ = enc.Encode(event.Log(nowUTC(), msg)) }
 
 	opts, st, err := engineOptions(f, rf, bc, enc, watchForever)
 	if err != nil {

@@ -58,6 +58,7 @@ and names the replacement. See
 | `extracted` | object | `match`, `error` | Named values pulled out of the observation by `--extract`, plus the engine-owned keys below. All values are strings. |
 | `item_key` | string | `match` | The identity of the item this event reports, when the condition splits a polled payload into items (`--items`/`--key`). It is what "already delivered" is decided on. |
 | `cursor` | string | `match`, `log` | The orderable high-water mark `--cursor` extracted from this item. On the baseline `log` line, the mark the first poll established. |
+| `untrusted` | bool | `match` | `true` when this event's content was authored by somebody other than the operator — a chat message, a webhook body, a `NOTIFY` payload, an HTTP response. Absent means monitaurus **cannot classify** the source, not that the content is trusted: see [the classification table](security.md#who-can-write-each-sources-payload). |
 | `payload` | any | `match` | The observed body: the parsed JSON when the body was JSON, a JSON string otherwise. Omitted for a body-less observation, and replaced by a truncation marker past the payload ceiling. |
 | `message` | string | `log`, `error` | Human-readable diagnostic text. |
 | `exit_code` | number | `done` | The process exit status. Always emitted on `done`, including the value `0`. |
@@ -83,6 +84,29 @@ overwritten, and their meaning is part of the contract.
 | `fingerprint` | `match` | What recurred, when `--fingerprint` is on. Also written into the item's own payload. |
 | `seen_count` | `match` | How many times this fingerprint has been reported, counting this one. `1` is a first occurrence. |
 | `first_seen` | `match` | The cursor value of this fingerprint's first occurrence. |
+| `absence` | `match` | `"true"` on the event an `--absent` window produced. Branch on this rather than on a missing payload. |
+| `window` | `match` | The window the event is about, as a Go duration string. Carried by both `--absent` and `--min-count`. |
+| `last_match` | `match` | On an absence event: when the condition last matched, RFC 3339 with nanoseconds — or the literal string `"null"` when it never matched at all. |
+| `count` | `match` | How many matches fell inside the `--min-count` window that fired. Set only on the event that completed the threshold. |
+
+### How much payload travels: `--payload`
+
+`--payload` decides how much of an observation a `match` event carries. It is a
+security control rather than a formatting option — see
+[the payload threat model](security.md#untrusted-payloads-the-injection-conduit).
+
+| Mode | `payload` | `extracted` | Use it when |
+| --- | --- | --- | --- |
+| `full` (default) | the whole body | your `--extract` fields plus engine keys | you need the content, and you trust the reader to treat it as data |
+| `extracted` | **omitted** | your `--extract` fields plus engine keys | recommended for a content-bearing source: name the fields in advance and the prose never travels |
+| `none` | **omitted** | engine keys only | the fact of the match is the whole answer |
+
+The narrowing applies everywhere the body could otherwise appear, the
+`--resumable` state file included: a run that checkpointed an event under
+`--payload extracted` has no body on disk to replay later.
+
+An `--absent` event carries no payload in any mode: the silence is
+monitaurus's own observation, not somebody's content.
 
 ### The `mcp` source's payload
 
@@ -344,6 +368,62 @@ occurrence: the first *reported* occurrence is 1.
 A payload that already had a field called `fingerprint`, `seen_count` or
 `first_seen` has it overwritten. That is the documented price of asking for the
 annotation, which is why it is opt-in.
+
+## Absence and rate windows
+
+Two engine primitives answer a question about a stretch of time rather than
+about one observation. They share `--window`, and are mutually exclusive: a run
+passing both exits 2, because "nothing arrived" and "five things arrived" are
+opposite readings of one window.
+
+### `--absent --window D`
+
+The condition fires when **nothing matched for a whole window**; any match
+resets it. The resulting `match` event carries `absence`, `window` and
+`last_match`, no `source`, `target` or `payload`, and a `matched` map whose
+value is `"absent"` rather than `"true"`:
+
+```json
+{"event":"match","ts":"2026-12-12T09:14:02.11Z","seq":1,"condition":"heartbeat",
+ "matched":{"heartbeat":"absent"},
+ "extracted":{"absence":"true","window":"1m30s","last_match":"2026-12-12T09:12:30.004Z"}}
+```
+
+The rules:
+
+- The silence **is** the awaited event, so `wait` exits **0** on it and the
+  `done` event's reason is `absent`.
+- `watch` re-arms the window and reports every silence.
+- Observed matches are still reported while the run waits, and each one resets
+  the window, but **only the window expiring ends a `wait`**.
+- The event is sequenced, checkpointed and acknowledged exactly like an
+  observed match, so `--ack` and a resumed run treat it no differently.
+- With `--emit new` it is the absence of **new items**: a source restating the
+  same page forever is silent by this measure, which is the reading that makes
+  "nobody has said anything new in an hour" expressible.
+
+### `--min-count N --window D`
+
+The condition fires when **N matches land inside one sliding window**. Every
+match is still reported; the one that completes the count additionally carries
+`count` and `window`, and is the one that satisfies the run:
+
+```json
+{"event":"match","ts":"2026-12-12T09:14:02.11Z","seq":5,"condition":"alerts",
+ "source":"file","target":"app.log","matched":{"alerts":"true"},
+ "extracted":{"count":"5","window":"10m0s"},"payload":"ERROR disk full"}
+```
+
+The rules:
+
+- The window slides: a match that has aged past `D` stops counting.
+- The boundary is inclusive, so "5 in 10m" is true of five matches spanning
+  exactly ten minutes.
+- A fired window is **cleared**, so a `watch` reports one event per burst of N
+  rather than one per match from the Nth onward.
+- It counts **total** matches, not distinct fingerprints: `--fingerprint`
+  still annotates `seen_count`, but changes none of the arithmetic.
+- With `--emit new`, only new items feed the window.
 
 ## Within-run dedupe
 

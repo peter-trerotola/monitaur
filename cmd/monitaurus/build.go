@@ -21,6 +21,13 @@ import (
 type buildCtx struct {
 	secrets *secret.Store
 	opts    *sourceOpts
+	// announce carries a source's own progress — the address a webhook
+	// listener bound, a request whose signature did not verify — onto the
+	// diagnostic stream. A source may not emit events, so the one place
+	// that owns an encoder hands it a plain function instead. Nil
+	// discards, which is what every test constructing a buildCtx by hand
+	// gets.
+	announce func(string)
 }
 
 // resolvedToken is a credential together with the means to fetch it again
@@ -395,9 +402,15 @@ func engineOptions(f *config.File, rf *runFlags, bc *buildCtx, enc *event.Encode
 		Ack:               rf.ack,
 		KeepaliveInterval: time.Duration(f.Defaults.Keepalive),
 		Debounce:          time.Duration(f.Defaults.Debounce),
+		Absent:            f.Defaults.Absent,
+		MinCount:          f.Defaults.MinCount,
+		Window:            time.Duration(f.Defaults.Window),
+		Payload:           engine.PayloadMode(f.Defaults.Payload),
 		Encoder:           enc,
 		State:             st,
-		IncludePayload:    true,
+		// The default is the whole body, which is what every earlier
+		// release carried; --payload narrows it.
+		IncludePayload: true,
 	}, st, nil
 }
 

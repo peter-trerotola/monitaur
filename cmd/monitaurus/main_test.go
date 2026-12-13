@@ -108,6 +108,10 @@ func TestWaitFlagsAreFrozen(t *testing.T) {
 			"config", "timeout", "interval", "debounce", "keepalive", "max-payload",
 			"count", "ack", "run-id", "resumable", "any", "all",
 			"regex", "jq", "css", "jsonpath", "glob", "status", "negate", "extract",
+			// The vigilance modes and the payload surface control are
+			// shared flags too: they are engine behaviour, so they
+			// apply whichever source a run happens to use.
+			"absent", "min-count", "window", "payload",
 		} {
 			if flags.Lookup(name) == nil {
 				t.Errorf("%s is missing the --%s flag", cmd.Name(), name)
@@ -118,14 +122,16 @@ func TestWaitFlagsAreFrozen(t *testing.T) {
 
 func TestSourceSubcommandFlagsAreFrozen(t *testing.T) {
 	want := map[string][]string{
-		"file":   {"path", "mode", "poll"},
-		"exec":   {"cmd", "env-pass"},
-		"http":   {"url", "method", "header", "token"},
-		"sse":    {"url", "header", "token"},
-		"ws":     {"url", "header", "token", "send", "ping-interval"},
-		"grpc":   {"addr", "method", "mode", "request", "proto", "reflection", "tls", "insecure-skip-verify", "token"},
-		"mcp":    {"tool", "args", "server-cmd", "url", "config-ref", "env", "header", "token"},
-		"github": {"repo", "event", "pr", "workflow", "transport", "token"},
+		"file":    {"path", "mode", "poll"},
+		"exec":    {"cmd", "env-pass"},
+		"http":    {"url", "method", "header", "token"},
+		"sse":     {"url", "header", "token"},
+		"ws":      {"url", "header", "token", "send", "ping-interval"},
+		"grpc":    {"addr", "method", "mode", "request", "proto", "reflection", "tls", "insecure-skip-verify", "token"},
+		"mcp":     {"tool", "args", "server-cmd", "url", "config-ref", "env", "header", "token"},
+		"github":  {"repo", "event", "pr", "workflow", "transport", "token"},
+		"pg":      {"dsn", "listen", "query"},
+		"webhook": {"listen", "path", "hmac-secret", "hmac-header"},
 	}
 	// Retired sources keep their subcommand name claimed so that an old
 	// invocation gets a migration note instead of "unknown command". They

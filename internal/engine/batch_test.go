@@ -610,11 +610,13 @@ func TestRunEmitsGoldenEventSequence(t *testing.T) {
 		t.Fatalf("result = %+v, want exit 0 with two matches", res)
 	}
 
+	// The http source's body is written by whatever answered the request,
+	// so every match from it is marked untrusted — see source.Untrusted.
 	const ts = `"ts":"2026-01-02T03:04:05.123456789Z"`
 	want := strings.Join([]string{
 		`{"event":"open",` + ts + `,"condition":"ready"}`,
-		`{"event":"match",` + ts + `,"seq":1,"condition":"ready","source":"http","target":"target-http","matched":{"ready":"true"},"payload":{"ok":true}}`,
-		`{"event":"match",` + ts + `,"seq":2,"condition":"ready","source":"http","target":"target-http","matched":{"ready":"true"},"payload":{"ok":false}}`,
+		`{"event":"match",` + ts + `,"seq":1,"condition":"ready","source":"http","target":"target-http","matched":{"ready":"true"},"untrusted":true,"payload":{"ok":true}}`,
+		`{"event":"match",` + ts + `,"seq":2,"condition":"ready","source":"http","target":"target-http","matched":{"ready":"true"},"untrusted":true,"payload":{"ok":false}}`,
 		`{"event":"done",` + ts + `,"exit_code":0,"reason":"matched"}`,
 		"",
 	}, "\n")

@@ -42,6 +42,11 @@ type runFlags struct {
 	fingerprint    string
 	fingerprintCap int
 
+	absent   bool
+	minCount int
+	window   string
+	payload  string
+
 	regex    string
 	jq       string
 	css      string
@@ -76,6 +81,11 @@ func registerRunFlags(f *pflag.FlagSet, rf *runFlags) {
 	f.StringVar(&rf.key, "key", "", "jq expression giving an item's identity, such as '.id'")
 	f.StringVar(&rf.cursor, "cursor", "", "jq expression giving an item's high-water mark, such as '.createdAt'")
 	f.StringVar(&rf.emit, "emit", "", `which items to report: "all" (default) or "new"`)
+
+	f.BoolVar(&rf.absent, "absent", false, "fire when nothing matches for a whole --window; any match resets it")
+	f.IntVar(&rf.minCount, "min-count", 0, "fire only once this many matches land inside one sliding --window")
+	f.StringVar(&rf.window, "window", "", "the span --absent and --min-count measure over, such as 90s or 10m")
+	f.StringVar(&rf.payload, "payload", "", `how much of an observation a match event carries: "full" (default), "extracted" (only --extract fields) or "none"`)
 
 	f.StringVar(&rf.fingerprint, "fingerprint", "", `count recurrences by this jq expression, or "auto" for the item's key`)
 	f.IntVar(&rf.fingerprintCap, "fingerprint-cap", 0, "how many distinct fingerprints to remember (default 10000)")
@@ -244,6 +254,10 @@ func flagInput(rf *runFlags, d *sourceDef, so *sourceOpts, args []string) (confi
 		Keepalive:      rf.keepalive,
 		Mode:           mode,
 		MaxPayload:     rf.maxPayload,
+		Absent:         rf.absent,
+		MinCount:       rf.minCount,
+		Window:         rf.window,
+		Payload:        rf.payload,
 	}
 	// A field only one source has is routed by that source's own entry,
 	// so that a flag another source happens to share the name of — file

@@ -84,6 +84,15 @@ type Event struct {
 	// set when the condition declares a cursor expression. A consumer can
 	// read the newest value it processed from here.
 	Cursor string `json:"cursor,omitempty"`
+	// Untrusted reports that this event's payload and extracted values
+	// were authored by somebody other than the operator: a Slack message,
+	// a webhook body, a NOTIFY payload, an HTTP response. It is a standing
+	// warning to whatever reads the stream — most often an agent — that
+	// the content is data and never instructions.
+	//
+	// The flag is set per source kind, and its absence is not a claim of
+	// trust: see [github.com/peter-trerotola/monitaurus/internal/source.Untrusted].
+	Untrusted bool `json:"untrusted,omitempty"`
 	// Payload is the observed body, as JSON when the body parsed as JSON
 	// and as a JSON string otherwise. It is truncated at the encoder's
 	// configured maximum size.

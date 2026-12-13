@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -259,6 +260,172 @@ var fixtures = map[string]fixture{
 		wantNDJSON: true,
 		wantMatch:  true,
 	},
+	// The webhook recipes need no fake at all beyond a free port: the fence
+	// carries its own sender, so the listener, the socket, the HMAC and the
+	// POST are all real. Only the port is rewritten, so two recipes running
+	// in the same package cannot collide with each other or with whatever
+	// else the machine has bound.
+	"webhook-signed": {
+		setup:      freePortFor("127.0.0.1:38417"),
+		wantNDJSON: true,
+		wantMatch:  true,
+	},
+	// The dead man's switch is the one recipe whose fixture is doing
+	// nothing, deliberately: nobody POSTs, the window elapses, and the
+	// silence is the match.
+	"webhook-heartbeat": {
+		setup:      freePortFor("127.0.0.1:38418"),
+		wantNDJSON: true,
+		wantMatch:  true,
+	},
+	"rate-alert": {
+		setup:      burstyLog(6),
+		wantNDJSON: true,
+		wantMatch:  true,
+	},
+	"kafka-tail": {
+		setup:      fakeKafka,
+		wantNDJSON: true,
+		wantMatch:  true,
+	},
+	"temporal-workflow": {
+		setup: fakeGH(
+			`{"workflowExecutionInfo":{"execution":{"workflowId":"order-4821"},"status":"WORKFLOW_EXECUTION_STATUS_COMPLETED","type":{"name":"OrderWorkflow"}}}`,
+			`temporal workflow describe --workflow-id order-4821 -o json`),
+		wantNDJSON: true,
+		wantMatch:  true,
+	},
+	"snowflake-mcp": {
+		setup: scriptedMCP(mcpScript{
+			serverName: "snowflake-mcp-server",
+			tool:       "execute_query",
+			result:     `{"rows":[{"NAME":"LOAD_ORDERS","STATE":"SUCCEEDED","COMPLETED_TIME":"2026-12-12T04:10:00Z"}]}`,
+			env:        "SNOWFLAKE_PAT",
+			replacing:  "uvx snowflake-mcp-server",
+		}),
+		wantNDJSON: true,
+		wantMatch:  true,
+	},
+}
+
+// freePortFor asks the kernel for a port nobody is using and substitutes it
+// for the one the recipe documents. The documented address is a concrete
+// 127.0.0.1:PORT rather than the source's own `:0` default because the fence
+// has to POST to the listener it just started, and a fence cannot read the
+// port back out of the log line it has not printed yet.
+func freePortFor(documented string) func(*testing.T, string) map[string]string {
+	return func(t *testing.T, _ string) map[string]string {
+		t.Helper()
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatalf("reserve a port: %v", err)
+		}
+		addr := ln.Addr().String()
+		// Closed again immediately: the recipe's own listener is the one
+		// that must bind it. The window between here and there is a race
+		// only something else binding this exact port could lose, which
+		// is why the port is picked per recipe rather than shared.
+		if err := ln.Close(); err != nil {
+			t.Fatalf("release the reserved port: %v", err)
+		}
+		return map[string]string{documented: addr}
+	}
+}
+
+// burstyLog creates the log file and appends n error lines once the wait is
+// watching, which is what a rate alert is counting: lines arriving in a burst
+// after the window opened.
+func burstyLog(n int) func(*testing.T, string) map[string]string {
+	return func(t *testing.T, dir string) map[string]string {
+		t.Helper()
+		path := filepath.Join(dir, "app.log")
+		if err := os.WriteFile(path, []byte("boot ok\n"), 0o600); err != nil {
+			t.Fatalf("write log: %v", err)
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			time.Sleep(700 * time.Millisecond)
+			f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+			if err != nil {
+				return
+			}
+			defer func() { _ = f.Close() }()
+			for i := 1; i <= n; i++ {
+				if _, err := fmt.Fprintf(f, "ERROR upstream timeout %d\n", i); err != nil {
+					return
+				}
+				time.Sleep(150 * time.Millisecond)
+			}
+		}()
+		t.Cleanup(func() { <-done })
+		return map[string]string{"/var/log/app/app.log": path}
+	}
+}
+
+// fakeKafka stands in for `kafka-console-consumer`: a script that prints the
+// topic's messages one JSON document per line and exits. The recipe's own
+// `>> file` redirect, the file, and the tail of it are all real — the fake
+// replaces the broker, not the plumbing.
+//
+// It exits rather than lingering like a real consumer, because the fence
+// backgrounds it and the test's own wait would otherwise sit out its lifetime.
+func fakeKafka(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	script := filepath.Join(dir, "fake-kafka.sh")
+	body := `#!/bin/sh
+sleep 1
+echo '{"event":"deploy.started","service":"web","version":"1.4.2"}'
+sleep 1
+echo '{"event":"deploy.succeeded","service":"web","version":"1.4.2"}'
+`
+	if err := os.WriteFile(script, []byte(body), 0o700); err != nil { //nolint:gosec // an executable fake is the point
+		t.Fatalf("write fake consumer: %v", err)
+	}
+	return map[string]string{
+		"kafka-console-consumer": script,
+		"/tmp/deploys.ndjson":    filepath.Join(dir, "deploys.ndjson"),
+	}
+}
+
+// mcpScript describes one scripted MCP server: which server the recipe thinks
+// it is talking to, which tool it calls, what that tool returns, and the
+// credential reference the recipe resolves on the way in.
+type mcpScript struct {
+	serverName string
+	tool       string
+	result     string
+	env        string
+	replacing  string
+}
+
+// scriptedMCP stands up the fake MCP server returning one fixed tool result,
+// substituted for the documented server command. fakeMCP is the Slack-shaped
+// special case of this; anything else that answers a single question — a
+// Snowflake query tool, say — needs only the script.
+func scriptedMCP(s mcpScript) func(*testing.T, string) map[string]string {
+	return func(t *testing.T, dir string) map[string]string {
+		t.Helper()
+		raw, err := json.Marshal(map[string]any{
+			"server_name": s.serverName,
+			"tools":       []string{s.tool},
+			"results":     []map[string]string{{"text": s.result}},
+		})
+		if err != nil {
+			t.Fatalf("encode mcp script: %v", err)
+		}
+		script := filepath.Join(dir, "mcp-"+s.serverName+".json")
+		if err := os.WriteFile(script, raw, 0o600); err != nil {
+			t.Fatalf("write mcp script: %v", err)
+		}
+		// The recipe resolves its credential reference before anything
+		// starts, so the variable has to exist. The fake authenticates
+		// nobody, so the value is never used.
+		t.Setenv(s.env, "not-a-real-token")
+		return map[string]string{
+			s.replacing: filepath.Join(binDir, mcpFakeName) + " -script " + script,
+		}
+	}
 }
 
 // fakeGH stands in for the `gh` CLI: a script printing a fixed JSON document,

@@ -18,7 +18,9 @@ import (
 	"github.com/peter-trerotola/monitaurus/internal/source/grpcsrc"
 	"github.com/peter-trerotola/monitaurus/internal/source/httpsrc"
 	"github.com/peter-trerotola/monitaurus/internal/source/mcpsrc"
+	"github.com/peter-trerotola/monitaurus/internal/source/pgsrc"
 	"github.com/peter-trerotola/monitaurus/internal/source/ssesrc"
+	"github.com/peter-trerotola/monitaurus/internal/source/webhooksrc"
 	"github.com/peter-trerotola/monitaurus/internal/source/wssrc"
 )
 
@@ -65,6 +67,17 @@ type sourceOpts struct {
 	workflow  string
 	transport string
 
+	// pg
+	dsn      string
+	channels []string
+	query    string
+
+	// webhook
+	listen     string
+	hookPath   string
+	hmacSecret string
+	hmacHeader string
+
 	// mcp
 	serverCmd string
 	configRef string
@@ -102,6 +115,7 @@ type sourceDef struct {
 var sourceDefs = []*sourceDef{
 	fileSourceDef, execSourceDef, httpSourceDef, sseSourceDef,
 	wsSourceDef, grpcSourceDef, mcpSourceDef, githubSourceDef,
+	pgSourceDef, webhookSourceDef,
 }
 
 func lookupSource(name string) (*sourceDef, bool) {
@@ -426,6 +440,88 @@ var mcpSourceDef = &sourceDef{
 			cfg.URL = c.URL
 		}
 		return mcpsrc.New(cfg)
+	},
+}
+
+// pgSourceDef registers the two ways to watch a database. The LISTEN form is
+// the point of it: a held connection on which every NOTIFY is an observation
+// the instant the transaction that sent it commits, with no polling anywhere.
+// The query form is the convenience, and composes with the item-streaming
+// flags: a result set *is* a list of items.
+var pgSourceDef = &sourceDef{
+	name:   "pg",
+	short:  "Hold a PostgreSQL LISTEN connection, or poll a query",
+	argDoc: "[<dsn-reference>]",
+	target: func(o *sourceOpts) string { return o.dsn },
+	flags: func(f *pflag.FlagSet, o *sourceOpts) {
+		f.StringVar(&o.dsn, "dsn", "", "connection string, by reference only, such as env:DATABASE_URL")
+		f.StringArrayVar(&o.channels, "listen", nil, "NOTIFY channel to listen on (repeatable); each notification is one observation")
+		f.StringVar(&o.query, "query", "", "SQL to run on each --interval instead of listening; its rows are the items")
+	},
+	input: func(o *sourceOpts, in *config.FlagInput) {
+		in.DSN = o.dsn
+		in.Channels = o.channels
+		in.Query = o.query
+	},
+	build: func(bc *buildCtx, c config.Condition) (source.Source, error) {
+		dsn, err := bc.secrets.Resolve(c.DSN)
+		if err != nil {
+			return nil, fmt.Errorf("dsn %s: %w", c.DSN, err)
+		}
+		return pgsrc.New(pgsrc.Config{
+			DSN:      dsn.Value,
+			Channels: c.Channels,
+			Query:    c.Query,
+			Interval: interval(c),
+		})
+	},
+}
+
+// webhookSourceDef registers the push source that needs no outbound
+// connection at all: whatever can POST to it — a GitHub webhook, an
+// Alertmanager route, a CI job's curl — becomes a waitable event.
+//
+// The default address is loopback on a kernel-chosen port, which is the safe
+// default for an agent on a laptop: reaching the outside world is a deliberate
+// act, spelled 0.0.0.0, not something a copied command line does by accident.
+var webhookSourceDef = &sourceDef{
+	name:   "webhook",
+	short:  "Serve an HTTP listener and observe every POST",
+	argDoc: "[<host:port>]",
+	target: func(o *sourceOpts) string { return o.listen },
+	flags: func(f *pflag.FlagSet, o *sourceOpts) {
+		f.StringVar(&o.listen, "listen", webhooksrc.DefaultListen,
+			"address to bind; a port of 0 picks a free one and logs it. Binding beyond loopback takes an explicit 0.0.0.0")
+		f.StringVar(&o.hookPath, "path", webhooksrc.DefaultPath, "path to accept POSTs on")
+		f.StringVar(&o.hmacSecret, "hmac-secret", "", "verify an HMAC-SHA256 body signature against this credential reference, such as env:WEBHOOK_SECRET")
+		f.StringVar(&o.hmacHeader, "hmac-header", "", "header carrying that signature (default "+webhooksrc.DefaultHMACHeader+")")
+	},
+	input: func(o *sourceOpts, in *config.FlagInput) {
+		in.Listen = o.listen
+		in.Path = o.hookPath
+		in.HMACSecret = o.hmacSecret
+		in.HMACHeader = o.hmacHeader
+	},
+	build: func(bc *buildCtx, c config.Condition) (source.Source, error) {
+		var secret string
+		if c.HMACSecret != "" {
+			r, err := bc.secrets.Resolve(c.HMACSecret)
+			if err != nil {
+				return nil, fmt.Errorf("hmac-secret %s: %w", c.HMACSecret, err)
+			}
+			secret = r.Value
+		}
+		return webhooksrc.New(webhooksrc.Config{
+			Listen:     c.Listen,
+			Path:       c.Path,
+			HMACSecret: secret,
+			HMACHeader: c.HMACHeader,
+			// The bound address, and every rejected request, reach
+			// the caller as log events: a source cannot write to
+			// the event stream itself, and a kernel-chosen port is
+			// useless if nothing says what it was.
+			Announce: bc.announce,
+		})
 	},
 }
 

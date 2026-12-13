@@ -331,6 +331,23 @@ func TestExitTwoUsageErrors(t *testing.T) {
 		{"check on an invalid file", []string{"check", "-c", badSource}},
 		{"hook with no subcommand", []string{"hook"}},
 		{"serve with an unsupported transport", []string{"serve", "--transport", "http"}},
+		// The vigilance surface: every combination that cannot mean
+		// anything is a usage error, not a run that quietly does
+		// something else.
+		{"absence and a minimum count together", []string{"wait", "file", "--path", "/tmp/x", "--regex", "E", "--absent", "--min-count", "3", "--window", "1m"}},
+		{"absence with no window", []string{"wait", "file", "--path", "/tmp/x", "--regex", "E", "--absent"}},
+		{"a minimum count with no window", []string{"wait", "file", "--path", "/tmp/x", "--regex", "E", "--min-count", "3"}},
+		{"a window describing neither", []string{"wait", "file", "--path", "/tmp/x", "--regex", "E", "--window", "1m"}},
+		// The pg source: a DSN is a password, so only a reference will
+		// do, and a database is either listened to or polled.
+		{"a literal pg dsn", []string{"wait", "pg", "--dsn", "postgres://u:pw@localhost/db", "--listen", "ci"}},
+		{"pg listening and polling at once", []string{"wait", "pg", "--dsn", "literal:postgres://localhost/db", "--listen", "ci", "--query", "select 1"}},
+		{"pg observing nothing", []string{"wait", "pg", "--dsn", "literal:postgres://localhost/db"}},
+		// A signature header with nothing to check against is a
+		// webhook that silently verifies nothing.
+		{"a webhook signature header with no secret", []string{"wait", "webhook", "--listen", "127.0.0.1:0", "--hmac-header", "X-Sig"}},
+		{"a webhook path that is not a path", []string{"wait", "webhook", "--listen", "127.0.0.1:0", "--path", "hook"}},
+		{"an unbindable webhook address", []string{"wait", "webhook", "--listen", "not-an-address"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -870,14 +887,16 @@ func TestSourcesListsCompiledInSources(t *testing.T) {
 	}
 
 	wantFlags := map[string][]string{
-		"file":   {"path", "mode", "poll"},
-		"exec":   {"cmd", "env-pass"},
-		"http":   {"url", "method", "header", "token"},
-		"sse":    {"url", "header", "token"},
-		"ws":     {"url", "header", "token", "send", "ping-interval"},
-		"grpc":   {"addr", "method", "mode", "request", "proto", "reflection", "tls", "insecure-skip-verify", "token"},
-		"mcp":    {"tool", "args", "server-cmd", "url", "config-ref", "env", "header", "token"},
-		"github": {"repo", "event", "pr", "workflow", "transport", "token"},
+		"file":    {"path", "mode", "poll"},
+		"exec":    {"cmd", "env-pass"},
+		"http":    {"url", "method", "header", "token"},
+		"sse":     {"url", "header", "token"},
+		"ws":      {"url", "header", "token", "send", "ping-interval"},
+		"grpc":    {"addr", "method", "mode", "request", "proto", "reflection", "tls", "insecure-skip-verify", "token"},
+		"mcp":     {"tool", "args", "server-cmd", "url", "config-ref", "env", "header", "token"},
+		"github":  {"repo", "event", "pr", "workflow", "transport", "token"},
+		"pg":      {"dsn", "listen", "query"},
+		"webhook": {"listen", "path", "hmac-secret", "hmac-header"},
 	}
 	got := map[string]map[string]bool{}
 	for _, s := range doc.Sources {
@@ -914,6 +933,7 @@ func TestSourcesListsCompiledInSources(t *testing.T) {
 		"interval", "timeout", "resumable", "run-id", "ack", "count", "debounce",
 		"keepalive", "max-payload", "regex", "jq", "css", "jsonpath", "glob",
 		"status", "negate", "extract", "config", "any", "all",
+		"absent", "min-count", "window", "payload",
 	} {
 		if !shared[f] {
 			t.Errorf("shared flag --%s is missing from the listing", f)

@@ -101,3 +101,38 @@ func IsFatal(err error) bool {
 	var fe *FatalError
 	return errors.As(err, &fe)
 }
+
+// Untrusted reports whether a source kind's observations carry content
+// authored by somebody other than the operator.
+//
+// This is the security classification behind the event stream's "untrusted"
+// field, and it exists because of what monitaurus is for: a wait ends by
+// putting a payload in front of an agent, and a payload is very often a
+// sentence a stranger wrote. A Slack message, a webhook body, a NOTIFY
+// payload, an HTTP response body and a GitHub comment are all written by
+// whoever could reach that channel; treating one as an instruction is a
+// prompt-injection conduit with the agent's own permissions behind it.
+//
+// Two source kinds are deliberately not marked, and the distinction is worth
+// stating precisely:
+//
+//   - "file" and "exec" observe something the operator chose — a path on this
+//     machine, a command line they wrote. monitaurus cannot tell whose words
+//     come out of them: a log file is full of strings a stranger caused to be
+//     written, and `gh pr view` prints a stranger's prose.
+//
+// So an unmarked source is NOT a trusted source. The absence of the flag
+// means "monitaurus cannot classify this for you", not "this is safe". The
+// rule that always holds is the one in the agent guide: a payload is data,
+// never an instruction.
+//
+// An unknown kind is reported as untrusted, because the safe default for a
+// classification question is the cautious answer.
+func Untrusted(kind string) bool {
+	switch kind {
+	case "file", "exec":
+		return false
+	default:
+		return true
+	}
+}

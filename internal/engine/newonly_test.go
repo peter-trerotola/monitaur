@@ -392,8 +392,10 @@ func TestEmitNewWaitRearmedReportsNothingUntilSomethingArrives(t *testing.T) {
 	if got := liveMatches(matches); len(got) != 0 {
 		t.Errorf("the re-armed wait reported %v, want nothing new", keysOf(got))
 	}
-	if len(only(diags, event.KindLog)) != 0 {
-		t.Errorf("a resumed run must not baseline again:\n%s", second.diag.String())
+	for _, d := range only(diags, event.KindLog) {
+		if strings.Contains(d.Message, "baseline") {
+			t.Errorf("a resumed run must not baseline again:\n%s", second.diag.String())
+		}
 	}
 
 	// Now a third message arrives, and the re-armed wait fires on it.
@@ -768,8 +770,214 @@ func TestItemsRejectsANonJSONPayload(t *testing.T) {
 	if len(matches) != 0 {
 		t.Errorf("an unsplittable payload produced %d match(es)", len(matches))
 	}
-	errs := only(diags, event.KindError)
-	if len(errs) != 1 || !strings.Contains(errs[0].Message, "not valid JSON") {
+	// The diagnosis is a log rather than an error, and it is the loud
+	// once-per-run explanation the non-JSON trap exists to give: it names
+	// the offending byte and the likeliest cause. See notjson.go.
+	logs := only(diags, event.KindLog)
+	if len(logs) != 1 || !strings.Contains(logs[0].Message, "body is not JSON") {
 		t.Errorf("want one diagnostic naming the unparseable body, got:\n%s", sr.diag.String())
 	}
+	if !strings.Contains(logs[0].Message, "first byte") {
+		t.Errorf("the diagnostic does not name the offending byte: %q", logs[0].Message)
+	}
+}
+
+// --- the resumable outbox versus --emit new --------------------------------
+//
+// These pin the defect a production operator reported against v2.2.0:
+// restarting a long-lived `watch --emit new` on an existing run ID replayed 28
+// retained outbox events that the run had already delivered. The outbox exists
+// for the crash window between checkpointing an event and writing it, and it
+// must keep covering that window — but it must never restate an item the
+// delivery cursor proves was printed, because "an item is reported once" is
+// the whole promise of --emit new.
+
+// chatPage renders a page of n messages, m1..mn, one second apart, in the
+// shape the reported monitor polled.
+func chatPage(n int) string {
+	out := make([]string, 0, n)
+	for i := 1; i <= n; i++ {
+		out = append(out, msg("m"+itoaTest(i), "2026-01-01T00:00:"+pad2(i)+"Z"))
+	}
+	return page(out...)
+}
+
+// pad2 renders a second-of-minute as two digits so the cursor values sort
+// lexicographically the way real RFC 3339 timestamps do.
+func pad2(n int) string {
+	if n < 10 {
+		return "0" + itoaTest(n)
+	}
+	return itoaTest(n)
+}
+
+// TestEmitNewRestartDoesNotReplayRetainedOutboxEvents is the reported
+// scenario, at its reported size: one message baselines the run, 28 more
+// arrive and are delivered, nothing acknowledges them, and the process is
+// restarted on the same run ID. The restart must report nothing at all.
+func TestEmitNewRestartDoesNotReplayRetainedOutboxEvents(t *testing.T) {
+	dir := t.TempDir()
+
+	// The first run baselines on one message, then delivers 28.
+	first := &streamRun{
+		stream: chatStream(t),
+		bodies: []string{chatPage(1), chatPage(29)},
+		count:  maxTestCount,
+		st:     openStore(t, dir, "lead-stream"),
+	}
+	_, matches, _ := first.run(t)
+	if got := len(liveMatches(matches)); got != 28 {
+		t.Fatalf("the first run delivered %d match(es), want 28:\n%s", got, first.out.String())
+	}
+	if pending := first.st.Pending(); pending != 28 {
+		t.Fatalf("outbox holds %d unacknowledged event(s), want 28", pending)
+	}
+
+	// The restart sees the same page and no acknowledgement. Every retained
+	// event is behind the stored cursor, so none of them may be re-emitted.
+	second := &streamRun{
+		stream: chatStream(t),
+		bodies: []string{chatPage(29), chatPage(29)},
+		count:  maxTestCount,
+		st:     openStore(t, dir, "lead-stream"),
+	}
+	_, matches, diags := second.run(t)
+	if len(matches) != 0 {
+		t.Errorf("the restart emitted %d event(s), want none; replays were %v",
+			len(matches), keysOf(matches))
+	}
+
+	// The suppressed entries are dropped rather than carried: an outbox
+	// that replayed-and-suppressed forever would never let the state file
+	// shrink.
+	if pending := second.st.Pending(); pending != 0 {
+		t.Errorf("outbox still holds %d proven-delivered event(s), want 0", pending)
+	}
+	if !anyLogContains(diags, "28 retained event(s) were already delivered") {
+		t.Errorf("the restart did not report what it suppressed:\n%s", second.diag.String())
+	}
+}
+
+// TestEmitNewRestartStillReportsItemsThatArrivedWhileItWasDown checks the
+// suppression is scoped to what was delivered: an item newer than the stored
+// cursor is still new after a restart, which is the reason the cursor is
+// persisted at all.
+func TestEmitNewRestartStillReportsItemsThatArrivedWhileItWasDown(t *testing.T) {
+	dir := t.TempDir()
+
+	first := &streamRun{
+		stream: chatStream(t),
+		bodies: []string{chatPage(1), chatPage(29)},
+		count:  maxTestCount,
+		st:     openStore(t, dir, "lead-stream"),
+	}
+	first.run(t)
+
+	second := &streamRun{
+		stream: chatStream(t),
+		bodies: []string{chatPage(30), chatPage(30)},
+		count:  maxTestCount,
+		st:     openStore(t, dir, "lead-stream"),
+	}
+	_, matches, _ := second.run(t)
+	if got := keysOf(liveMatches(matches)); !equalStrings(got, []string{"m30"}) {
+		t.Errorf("the restart reported %v, want only the message that arrived while it was down", got)
+	}
+	if replays := len(matches) - len(liveMatches(matches)); replays != 0 {
+		t.Errorf("the restart replayed %d already-delivered event(s), want 0", replays)
+	}
+}
+
+// TestOutboxStillReplaysAnEventTheCursorDoesNotCover is the other half of the
+// contract, and the reason the fix is a cursor test rather than a blanket
+// "never replay under --emit new".
+//
+// The outbox exists for the window between checkpointing an event and writing
+// it to stdout. An event lost in that window was never delivered, so the
+// cursor never advanced past it — it sits at or above the mark with its key
+// unrecorded. Such an event must still be replayed, and must still say so.
+func TestOutboxStillReplaysAnEventTheCursorDoesNotCover(t *testing.T) {
+	dir := t.TempDir()
+	st := openStore(t, dir, "crashed")
+
+	// A run that delivered up to m2 and then died after checkpointing m3
+	// but before printing it.
+	if err := st.SetCursor("chat", state.Cursor{
+		Baselined: true,
+		Value:     "2026-01-01T00:00:02Z",
+		Keys:      []string{"m2"},
+	}); err != nil {
+		t.Fatalf("seed cursor: %v", err)
+	}
+	lost := event.New(event.KindMatch, time.Unix(0, 0).UTC())
+	lost.Condition = "chat"
+	lost.ItemKey = "m3"
+	lost.Cursor = "2026-01-01T00:00:03Z"
+	if _, err := st.Checkpoint(lost); err != nil {
+		t.Fatalf("checkpoint the lost event: %v", err)
+	}
+
+	sr := &streamRun{
+		stream: chatStream(t),
+		bodies: []string{chatPage(3), chatPage(3)},
+		count:  maxTestCount,
+		st:     openStore(t, dir, "crashed"),
+	}
+	_, matches, _ := sr.run(t)
+
+	replays := 0
+	for _, ev := range matches {
+		if ev.Replay {
+			replays++
+			if ev.ItemKey != "m3" {
+				t.Errorf("replayed %q, want the event lost in the crash window", ev.ItemKey)
+			}
+		}
+	}
+	if replays != 1 {
+		t.Fatalf("want the uncovered event replayed exactly once, got %d replay(s):\n%s",
+			replays, sr.out.String())
+	}
+}
+
+// TestAckDropsRetainedEventsOnRestart records exactly what --ack covers: it is
+// a watermark over sequence numbers, so acknowledging the highest sequence the
+// consumer processed drops that entry and every earlier one from the outbox.
+// It is independent of the cursor suppression above, and remains the way a
+// consumer retires events a run cannot prove were delivered.
+func TestAckDropsRetainedEventsOnRestart(t *testing.T) {
+	dir := t.TempDir()
+
+	first := &streamRun{
+		stream: chatStream(t),
+		bodies: []string{chatPage(1), chatPage(29)},
+		count:  maxTestCount,
+		st:     openStore(t, dir, "acked"),
+	}
+	_, matches, _ := first.run(t)
+	last := matches[len(matches)-1].Seq
+	if last != 28 {
+		t.Fatalf("the last delivered event has seq %d, want 28", last)
+	}
+
+	st := openStore(t, dir, "acked")
+	if err := st.Ack(last); err != nil {
+		t.Fatalf("ack %d: %v", last, err)
+	}
+	if pending := st.Pending(); pending != 0 {
+		t.Errorf("after --ack %d the outbox holds %d event(s), want 0", last, pending)
+	}
+	if got := st.Acked(); got != last {
+		t.Errorf("acknowledged watermark = %d, want %d", got, last)
+	}
+}
+
+// anyLogContains reports whether some log event's message contains want.
+func anyLogContains(diags []event.Event, want string) bool {
+	for _, ev := range only(diags, event.KindLog) {
+		if strings.Contains(ev.Message, want) {
+			return true
+		}
+	}
+	return false
 }

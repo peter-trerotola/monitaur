@@ -184,6 +184,11 @@ var fixtures = map[string]fixture{
 	"match-regex": {
 		wantStdout: "{\"matched\":true}\nexit 0",
 	},
+	// --cursor-from simulates a resumed run offline, so this one also
+	// needs no fake: the three documented verdict lines are the contract.
+	"match-cursor-from": {
+		wantStdout: `{"item":2,"key":"m3@2026-12-13T00:00:03Z","cursor":"2026-12-13T00:00:03Z","state":"new","matched":true}`,
+	},
 	"gh-actions-exec": {
 		setup:      fakeGH(`[{"status":"completed","conclusion":"success"}]`, `gh run list --repo octocat/hello-world --workflow ci.yml --limit 1 --json status,conclusion`),
 		wantNDJSON: true,

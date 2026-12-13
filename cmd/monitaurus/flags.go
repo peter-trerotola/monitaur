@@ -77,10 +77,7 @@ func registerRunFlags(f *pflag.FlagSet, rf *runFlags) {
 
 	f.StringVar(&rf.prove, "prove", "", "refuse to start unless the matchers match this sample file first")
 
-	f.StringVar(&rf.items, "items", "", "split a polled payload into items with a jq expression, such as '.messages[]'")
-	f.StringVar(&rf.key, "key", "", "jq expression giving an item's identity, such as '.id'")
-	f.StringVar(&rf.cursor, "cursor", "", "jq expression giving an item's high-water mark, such as '.createdAt'")
-	f.StringVar(&rf.emit, "emit", "", `which items to report: "all" (default) or "new"`)
+	registerStreamFlags(f, rf)
 
 	f.BoolVar(&rf.absent, "absent", false, "fire when nothing matches for a whole --window; any match resets it")
 	f.IntVar(&rf.minCount, "min-count", 0, "fire only once this many matches land inside one sliding --window")
@@ -92,6 +89,24 @@ func registerRunFlags(f *pflag.FlagSet, rf *runFlags) {
 
 	registerMatcherFlags(f, rf)
 }
+
+// registerStreamFlags adds the item-streaming surface alone. It is separate
+// from [registerRunFlags] for the same reason [registerMatcherFlags] is: a
+// filter is only proved if the thing proving it splits the payload the way the
+// run will, so `match` has to offer these four flags with the same spelling and
+// the same help text as the `wait` it is rehearsing for. Declaring them once
+// means they cannot drift apart.
+func registerStreamFlags(f *pflag.FlagSet, rf *runFlags) {
+	f.StringVar(&rf.items, "items", "", "split a polled payload into items with a jq expression, such as '.messages[]'")
+	f.StringVar(&rf.key, "key", "", "jq expression giving an item's identity, such as '.id'")
+	f.StringVar(&rf.cursor, "cursor", "", "jq expression giving an item's high-water mark, such as '.createdAt'")
+	f.StringVar(&rf.emit, "emit", "", `which items to report: "all" (default) or "new"`)
+}
+
+// streamFlagNames are the flags [registerStreamFlags] adds, in help order.
+// `match` walks the list for the same reason it walks [matcherFlagNames]: to
+// tell a caller that mixing -c with one of them describes the stream twice.
+var streamFlagNames = []string{"items", "key", "cursor", "emit"}
 
 // registerMatcherFlags adds the matcher surface alone. It is separate from
 // [registerRunFlags] so that `match`, which tests a matcher set against a

@@ -194,6 +194,40 @@ func (s *Store) Ack(seq int) error {
 	return s.checkpoint()
 }
 
+// Discard drops the named sequence numbers from the unacknowledged list
+// without the consumer having acknowledged them, and checkpoints.
+//
+// It exists for events the run can prove were delivered by a record other than
+// an --ack: a condition in --emit new mode stores a delivery cursor that
+// advances only after an event has been written to stdout, so an outstanding
+// event at or behind that cursor was printed and its outbox entry is garbage.
+// Without this, such an entry would be replayed-and-suppressed on every
+// restart for the life of the run, and the state file would never shrink.
+//
+// The acknowledgement watermark advances to just below the oldest entry still
+// outstanding, so that everything accounted for — by ack or by proof — is
+// described by Acked rather than only by the list's contents.
+func (s *Store) Discard(seqs map[int]bool) error {
+	if len(seqs) == 0 {
+		return nil
+	}
+	kept := s.state.Unacked[:0]
+	for _, ev := range s.state.Unacked {
+		if !seqs[ev.Seq] {
+			kept = append(kept, ev)
+		}
+	}
+	s.state.Unacked = kept
+	if len(kept) == 0 {
+		if s.state.LastSeq > s.state.Acked {
+			s.state.Acked = s.state.LastSeq
+		}
+	} else if oldest := kept[0].Seq - 1; oldest > s.state.Acked {
+		s.state.Acked = oldest
+	}
+	return s.checkpoint()
+}
+
 // Replay returns the unacknowledged events to re-emit before resuming, each
 // with Replay set to true. The returned slice is a copy.
 func (s *Store) Replay() []event.Event {

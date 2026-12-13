@@ -176,6 +176,14 @@ changes unless you ask.
 ⛔ An unproven filter is *extra* silent here: the cursor advances past items
 your matcher declined, so a wrong `--jq` discards messages quietly. Prove it.
 
+**Restarting a run ID never replays what it delivered.** The stored cursor is
+written only *after* an event is printed, so a restart resumes at the first
+item it did not deliver. Events still held for acknowledgement that the cursor
+proves were printed are dropped, not re-emitted, and a `log` line says how many.
+Only an event lost in the crash window — checkpointed but never written — comes
+back, marked `"replay":true`. Use a **fresh `--run-id`** when you want a clean
+baseline of a channel you have never watched; reuse the same one forever after.
+
 ## Wake me when it has happened N times
 
 `--fingerprint` counts recurrences and annotates every reported item with
@@ -253,6 +261,33 @@ with exit 2. `--listen` is repeatable for several channels; `--query SQL`
 polls instead, and a result set's rows *are* items, so it composes with
 `--items '.[]' --key .id --cursor .created_at --emit new`.
 
+## `exec`: `--cmd` must print JSON
+
+`--cmd` is a shell command line **whose stdout is JSON**. The trap that cost a
+production operator an afternoon of silent monitors:
+
+```
+# WRONG — gh's own --jq prints a raw string: `ad941ee7…`, not JSON
+gh pr view 340 --repo o/r --json headRefOid --jq .headRefOid
+
+# RIGHT — --json alone prints {"headRefOid":"ad941ee7…"}
+gh pr view 340 --repo o/r --json headRefOid
+```
+
+A monitaurus `--jq` matcher cannot decode a bare string, so the wait never
+matches and times out — which looks exactly like "the event never happened". You now get a
+loud `log` line on the first bad body naming the offending byte, and the run
+exits **3** after three consecutive non-JSON bodies when every matcher needs
+JSON. Put the `gh` call in a small script that emits JSON, invoke it as
+`sh /tmp/helper.sh`, and let monitaurus parse it: inline `gh api --jq`
+expressions passed through `--cmd` also mangle quoting in practice.
+
+⛔ **Wait for `.pending == 0`, never `total >= N`.** Check counts grow while a
+run is in flight (one PR went 20 → 22), so a hardcoded total fires early or
+never. Derive what is outstanding:
+`--jq '.pending == 0'` over a helper emitting
+`{total:(.check_runs|length),pending:([.check_runs[]|select(.status!="completed")]|length)}`.
+
 ## One-liners per source
 
 ```
@@ -290,6 +325,25 @@ monitaurus match -c checks.yaml --name checks-green
 
 The sample body comes from stdin or `--input FILE`, so piping works:
 `gh pr checks 42 --json state | monitaurus match --jq 'all(.[]; .state=="SUCCESS")'`.
+
+`match` understands items too, so a stateful new-only filter is provable
+offline: `--items`/`--key`/`--cursor` print one verdict per item, and
+`--cursor-from MARK` simulates a run resumed at MARK — items at or behind it
+report `already-delivered`, items beyond it `new`. Without `--cursor-from`,
+`--emit new` says plainly that `match` holds no delivery state and calls
+everything new. **`match` is matcher truth; `wait --prove` is the pre-arm gate.**
+
+**Prove against the future, not the present.** For a *change* wait
+(`.headRefOid != "<old>"`), the current state is meant *not* to match, so
+proving against it refuses to arm. Write the sample as the desired future event
+(`{"headRefOid":"newhash"}`), and separately check that the current state does
+**not** match — that catches an inverted filter, which otherwise fires on the
+first poll and looks like success.
+
+For an itemized stream the `--prove` sample is the **whole wrapped payload**
+(`{"documents":[…]}`), not one bare item. `--prove` and `--emit new` answer
+different questions, so a proven run's first poll still baselines and still
+emits nothing: the `baseline_items` log line is the run working.
 
 One verdict line goes to stdout — `{"matched":true,"extracted":{…}}` — and the
 exit code is the answer: **0 matched, 1 did not match, 2 the pattern would not

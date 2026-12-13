@@ -84,11 +84,11 @@ func CompileJQ(spec JQSpec) (*JQMatcher, error) {
 // error: the matcher cannot reach a decision about it.
 func (m *JQMatcher) Match(obs source.Observation) (Verdict, error) {
 	if len(obs.Body) == 0 {
-		return Verdict{}, fmt.Errorf("jq matcher: empty body")
+		return Verdict{}, &NotJSON{What: "jq matcher"}
 	}
 	var input any
 	if err := json.Unmarshal(obs.Body, &input); err != nil {
-		return Verdict{}, fmt.Errorf("jq matcher: body is not valid JSON: %w", err)
+		return Verdict{}, &NotJSON{What: "jq matcher", Body: obs.Body, Err: err}
 	}
 
 	matched, err := jqTruthy(m.code, input)

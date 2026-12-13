@@ -15,6 +15,111 @@ one.
 
 ## [Unreleased]
 
+## [2.2.1]
+
+**The field-report release.** Every change here comes from one production
+operator running v2.2.0 against real chat streams and real pull requests, and
+writing down what broke. Two of the three defects they found shared a shape: a
+monitor that was broken looked exactly like a monitor with nothing to say.
+
+### Fixed
+
+- **`--emit new` no longer replays retained outbox events on restart.** This is
+  the headline bug: restarting a long-lived `watch --emit new` on an existing
+  `--run-id` re-emitted every event still held for acknowledgement — 28 of them
+  in the reported case — all of which the run had already delivered.
+
+  The resumable outbox exists for the window between checkpointing an event and
+  writing it to stdout, so that a crash costs a duplicate rather than a lost
+  event. It was replaying unconditionally, with no regard for the delivery
+  cursor sitting beside it in the same state file. Those two records are now
+  read together: because the cursor advances only *after* an event has been
+  both checkpointed and written, an outstanding event at or behind the cursor
+  was provably printed, and it is suppressed rather than restated. An event
+  lost in the crash window is not covered by the cursor, so at-least-once
+  delivery is unchanged — it still comes back, still marked `"replay":true`.
+
+  Suppressed entries are **dropped** from the outbox rather than merely
+  skipped, so the state file shrinks instead of replaying-and-suppressing
+  forever, and a `log` line reports how many were retired. **`--ack N` is
+  unchanged and still covers what it always did**: it is a watermark over
+  sequence numbers, retiring the named event and every earlier one. It was
+  working in the reported case; what it could not do was retire events the
+  consumer never saw a sequence number for, which is precisely the gap the
+  cursor now closes. Reusing an old run ID is now safe when the intent is
+  "only new from now" — though a fresh run ID for a first clean baseline
+  remains the clearer habit.
+
+- **A non-JSON body is now loud instead of silent.** A `--jq` matcher pointed
+  at `gh pr view … --json X --jq .X` — which prints a bare string, not JSON —
+  produced one decode error per tick and then a timeout. A timeout is
+  indistinguishable from "the event never happened", so the monitor was silent
+  rather than healthy for as long as it ran.
+
+  The first undecodable body now emits one specific diagnostic naming the
+  offending byte and the likely cause: `body is not JSON (first byte 'a' at
+  offset 0); your --cmd may print a raw string — wrap it to emit JSON; --jq
+  cannot match until then`, with a worked `gh` example. It is said **once**,
+  not once per tick. And when *every* matcher on the condition needs JSON, the
+  run exits **3** after three consecutive non-JSON bodies, because a condition
+  that cannot decode what its source prints can never match and waiting out the
+  clock only hides that. One bad body is forgiven — sources hiccup — and a
+  single good one clears the count.
+
+- **The literal-secret guard no longer rejects benign command lines.** A helper
+  invoked as `/tmp/pr-checks-json.sh <git-sha>` was refused as a literal
+  secret, while the same helper invoked as `sh /tmp/pr-checks-json.sh <git-sha>`
+  was accepted. The cause was a two-field reduction meant to see through
+  `Bearer ghp_…`: it treated the second word of *any* two-word value as a
+  credential, so `<command> <hex-argument>` read as `<scheme> <token>`. It now
+  applies only when the first word really is a credential scheme word. The
+  guard is otherwise unweakened — a bare high-entropy literal in a credential
+  position is still refused.
+
+  Every refusal now **names the pattern that matched and the substring that
+  matched it**, truncated to its first few characters, so a false positive can
+  be diagnosed instead of guessed at. The operator who hit this spent their
+  time suspecting the script path, which was never the trigger.
+
+### Added
+
+- **`monitaurus match` understands item streams**, so a stateful new-only
+  filter can be proven offline instead of only through a live `wait --prove`.
+  `--items` evaluates the matchers once per item and prints a verdict line
+  each; `--key` dedupes within the one sample and reports `dups_collapsed`;
+  `--cursor` reports each item's mark. `--emit new` is the honest edge —
+  `match` holds no delivery state, so it says plainly that everything in a
+  sample is new to it rather than pretending otherwise — and the new
+  **`--cursor-from MARK`** simulates a run resumed at MARK, labelling items
+  `already-delivered` or `new` exactly as the next live poll would. The
+  division of labour: **`match` is matcher truth, `wait --prove` is the
+  pre-arm gate**, and both understand items now.
+
+### Documentation
+
+- **The `gh --jq` raw-string trap** is written up in the cookbook's `exec`
+  section and in the agent skill, with the wrong form, the right form, and the
+  reason inline `gh api --jq` through `--cmd` is unreliable.
+- **Two field-tested recipes**, credited as such. *Count what is pending, not
+  what is total*: check counts grow while a run is in flight (one PR went from
+  20 to 22), so `.pending == 0` is correct where `total >= N` fires early or
+  never. *Prove against the future, not the present*: for a change wait the
+  current state is meant **not** to match, so the proof sample is the desired
+  future event — and checking that the current state does not match is what
+  catches an inverted filter.
+- **The `--prove` sample shape for item streams** is now stated flatly: the
+  sample is the whole wrapped payload, not one bare item, and because `--prove`
+  and `--emit new` answer different questions, a proven run's first poll still
+  baselines and still emits nothing. The `baseline_items` log line is the run
+  working, not a failure.
+- **`--payload extracted` is the shape shown by default** in the
+  content-bearing recipes — MCP chat and webhook — each with one line on why: a
+  payload a stranger wrote is both tokens and prompt-injection surface, and
+  `untrusted: true` is still set on the small shape.
+- `docs/security.md` records that an agent harness refusing a monitaurus
+  command on its own permission grounds is expected interplay rather than a
+  monitaurus defect, and documents the new guard-rejection message format.
+
 ## [2.2.0]
 
 **The vigilance release: presence, absence, rate, and push.** Waiting is not

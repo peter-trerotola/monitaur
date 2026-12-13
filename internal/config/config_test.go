@@ -292,6 +292,62 @@ func TestSecretHeuristicRejectsLiterals(t *testing.T) {
 	}
 }
 
+// TestSecretHeuristicAcceptsExecCommands pins the fix for a reported false
+// positive: a two-field exec command line was read as "scheme token", so
+// "/tmp/pr-checks-json.sh <sha>" was refused while the same command run
+// through "sh" was accepted. The reduction past the first field now applies
+// only to real credential scheme words, so both forms load.
+func TestSecretHeuristicAcceptsExecCommands(t *testing.T) {
+	for _, cmd := range []string{
+		"/tmp/pr-checks-json.sh 5d9a3c3b8bbc203005b102f84344e013710490fb",
+		"sh /tmp/pr-checks-json.sh 5d9a3c3b8bbc203005b102f84344e013710490fb",
+		"/tmp/pr-head-json.sh 341",
+		"sh /tmp/pr-head-json.sh 341",
+	} {
+		doc := "conditions:\n  c:\n    source: exec\n    cmd: '" + cmd + "'\n    jq: '.pending == 0'\n"
+		if _, err := config.Parse([]byte(doc)); err != nil {
+			t.Errorf("cmd %q was rejected: %v", cmd, err)
+		}
+	}
+}
+
+// TestSecretHeuristicStillRejectsCredentialPositions keeps the guard strong
+// where it matters: the two-field reduction narrowing must not let a real
+// token through behind a scheme word, and a bare generated literal in a
+// credential position is still refused.
+func TestSecretHeuristicStillRejectsCredentialPositions(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		value   string
+		pattern string
+		prefix  string
+	}{
+		{"bearer provider token", "Bearer ghp_0123456789abcdefghijklmnopqrstuvwxyz", `provider token prefix "ghp_"`, "ghp_0123…"},
+		{"bare provider token", "ghp_0123456789abcdefghijklmnopqrstuvwxyz", `provider token prefix "ghp_"`, "ghp_0123…"},
+		{"bare hex literal", "5d9a3c3b8bbc203005b102f84344e013710490fb", "high-entropy hex literal (40 chars,", "5d9a3c3b…"},
+		{"mixed-case token", "Zk3Qp9vXbN2mLr7TyW4sCd8HgFj6Ae0U", "high-entropy mixed-case token (32 chars,", "Zk3Qp9vX…"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := "conditions:\n  c:\n    source: github\n    repo: o/r\n    jq: .ok\n    token: '" + tc.value + "'\n"
+			err := parseErr(t, doc)
+			got := err.Error()
+			if !strings.Contains(got, tc.pattern) {
+				t.Errorf("error = %q, want it to name the matched pattern %q", got, tc.pattern)
+			}
+			if !strings.Contains(got, tc.prefix) {
+				t.Errorf("error = %q, want the truncated substring %q", got, tc.prefix)
+			}
+			if !strings.Contains(got, "credential reference") {
+				t.Errorf("error = %q, want the remediation advice kept as the tail", got)
+			}
+			// The live value must never be echoed in full.
+			if strings.Contains(got, tc.value) {
+				t.Errorf("error = %q, must not print the suspected secret in full", got)
+			}
+		})
+	}
+}
+
 // TestCredentialReferenceForms accepts the shapes an author legitimately
 // writes in a credential position.
 func TestCredentialReferenceForms(t *testing.T) {

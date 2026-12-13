@@ -253,6 +253,7 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 		batch:    newBatcher(opts),
 		dedup:    newDedupe(opts.DedupWindow),
 		trackers: newTrackers(opts),
+		traps:    newTraps(opts),
 		win:      newWindow(opts),
 	}
 	res, err := r.run(ctx)
@@ -278,6 +279,9 @@ type runner struct {
 	// Options.Conditions. An entry is nil for a condition that does not
 	// split its payload into items.
 	trackers []*tracker
+	// traps hold per-condition records of undecodable bodies, indexed like
+	// Options.Conditions. See notjson.go.
+	traps []*jsonTrap
 	// win is the sliding match-count window, nil unless the run aggregates.
 	win *window
 
@@ -400,7 +404,7 @@ func (r *runner) run(ctx context.Context) (Result, error) {
 			next, satisfied, err := r.onAbsence()
 			if err != nil {
 				return Result{
-					ExitCode: ExitRuntimeError,
+					ExitCode: exitFor(err),
 					Reason:   err.Error(),
 					Matches:  r.matches,
 				}, err
@@ -437,7 +441,7 @@ func (r *runner) run(ctx context.Context) (Result, error) {
 			satisfied, err := r.handleBatch(o.cond, []source.Observation{o.obs}, false, fired)
 			if err != nil {
 				return Result{
-					ExitCode: ExitRuntimeError,
+					ExitCode: exitFor(err),
 					Reason:   err.Error(),
 					Matches:  r.matches,
 				}, err
@@ -454,7 +458,7 @@ func (r *runner) run(ctx context.Context) (Result, error) {
 			satisfied, err := r.handleBatch(idx, r.batch.take(idx), true, fired)
 			if err != nil {
 				return Result{
-					ExitCode: ExitRuntimeError,
+					ExitCode: exitFor(err),
 					Reason:   err.Error(),
 					Matches:  r.matches,
 				}, err
@@ -483,12 +487,54 @@ func (r *runner) resume() (Result, error, bool) {
 		}
 	}
 	r.seq = st.LastSeq()
+
+	// An outbox entry the delivery cursor already covers was printed before
+	// the run stopped, so re-emitting it would break the one promise
+	// --emit new makes: an item is reported once. The outbox is for the
+	// crash window between checkpoint and write, and an entry in that
+	// window is *not* covered by the cursor, so this suppresses the
+	// duplicates without weakening at-least-once delivery.
+	stale := map[int]bool{}
 	for _, ev := range st.Replay() {
+		if r.deliveredBefore(ev) {
+			stale[ev.Seq] = true
+			continue
+		}
 		if err := r.emit(ev); err != nil {
 			return Result{ExitCode: ExitRuntimeError, Reason: err.Error()}, err, true
 		}
 	}
+	if len(stale) > 0 {
+		// Dropped rather than merely skipped: an entry replayed and
+		// suppressed on every restart would keep the state file growing
+		// for the life of the run.
+		if err := st.Discard(stale); err != nil {
+			return Result{ExitCode: ExitRuntimeError, Reason: err.Error()}, err, true
+		}
+		r.emitDiag(event.Log(r.clk.Now(), fmt.Sprintf(
+			"resume: %d retained event(s) were already delivered under --emit new "+
+				"and were not replayed; the delivery cursor accounts for them",
+			len(stale))))
+	}
 	return Result{}, nil, false
+}
+
+// deliveredBefore reports whether a persisted outbox entry describes an item
+// the run's own delivery cursor says it already emitted.
+func (r *runner) deliveredBefore(ev event.Event) bool {
+	if ev.Event != event.KindMatch || ev.ItemKey == "" {
+		// Only an item-wise match can be matched against a cursor. An
+		// event from a condition that tracks no items replays as it
+		// always has.
+		return false
+	}
+	for i, c := range r.opts.Conditions {
+		if c.displayName() != ev.Condition {
+			continue
+		}
+		return r.trackers[i].delivered(ev.ItemKey, ev.Cursor)
+	}
+	return false
 }
 
 func (r *runner) onTimeout() (Result, error) {
@@ -530,7 +576,7 @@ type verdict struct {
 // must not be emitted at all: the first successful poll of a polled source
 // fixes the position rather than replaying whatever history the source happens
 // to return.
-func (r *runner) collect(tr *tracker, name string, batch []source.Observation) ([]item, bool, error) {
+func (r *runner) collect(tr *tracker, name string, trap *jsonTrap, batch []source.Observation) ([]item, bool, error) {
 	if tr == nil {
 		out := make([]item, 0, len(batch))
 		for _, obs := range batch {
@@ -543,9 +589,26 @@ func (r *runner) collect(tr *tracker, name string, batch []source.Observation) (
 	for _, obs := range batch {
 		split, err := tr.split(obs)
 		if err != nil {
-			// A payload that cannot be split is a non-decision
-			// about that observation, reported like a matcher's:
-			// the run carries on and the next poll tries again.
+			// A body that will not decode is the same mistake
+			// whether it was the item splitter or a matcher that
+			// found it, so it gets the same once-loud, then-fatal
+			// treatment. See notjson.go.
+			var nj *match.NotJSON
+			if errors.As(err, &nj) {
+				msg, fatal := trap.observe(name, nj)
+				if msg != "" {
+					ev := event.Log(r.clk.Now(), msg)
+					ev.Condition = name
+					r.emitDiag(ev)
+				}
+				if fatal != nil {
+					return nil, false, fatal
+				}
+				continue
+			}
+			// Any other split failure is a non-decision about that
+			// observation, reported like a matcher's: the run
+			// carries on and the next poll tries again.
 			r.emitDiag(event.Errorf(r.clk.Now(), fmt.Errorf("condition %q: %w", name, err)))
 			continue
 		}
@@ -602,7 +665,7 @@ func (r *runner) handleBatch(idx int, batch []source.Observation, batched bool, 
 	name := cond.displayName()
 	tr := r.trackers[idx]
 
-	items, baselined, err := r.collect(tr, name, batch)
+	items, baselined, err := r.collect(tr, name, r.traps[idx], batch)
 	if err != nil || baselined {
 		return false, err
 	}
@@ -612,7 +675,10 @@ func (r *runner) handleBatch(idx int, batch []source.Observation, batched bool, 
 	verdicts := make([]verdict, 0, len(items))
 	total := 0
 	for _, it := range items {
-		c := r.evaluate(cond, name, it.obs)
+		c, err := r.evaluate(cond, name, r.traps[idx], it.obs)
+		if err != nil {
+			return false, err
+		}
 		if c != nil {
 			total++
 		}
@@ -697,29 +763,46 @@ func (r *runner) handleBatch(idx int, batch []source.Observation, batched bool, 
 
 // evaluate applies the dedupe gates and the condition's matchers to one
 // observation, returning nil when it must not be emitted.
-func (r *runner) evaluate(cond Condition, name string, obs source.Observation) *candidate {
+func (r *runner) evaluate(cond Condition, name string, trap *jsonTrap, obs source.Observation) (*candidate, error) {
 	// Across runs: the state store remembers identified observations
 	// permanently, so a resumed run never re-delivers one.
 	if st := r.opts.State; st != nil && obs.ID != "" {
 		if !st.MarkSeen(obs.Source, obs.ID) {
-			return nil
+			return nil, nil
 		}
 	}
 	// Within this run: the sliding window collapses a source that
 	// restates the same item, and forgets it once the window passes.
 	if r.dedup.suppressed(obs, r.clk.Now()) {
-		return nil
+		return nil, nil
 	}
 
 	extracted := map[string]string{}
+	decodedOne := false
 	for _, m := range cond.Matchers {
 		v, err := m.Match(obs)
 		if err != nil {
+			// A body no JSON matcher can decode is reported by the
+			// trap rather than as a bare matcher error: once,
+			// loudly, with the cause named, and fatally when the
+			// condition provably cannot ever match. See notjson.go.
+			var nj *match.NotJSON
+			if errors.As(err, &nj) {
+				msg, fatal := trap.observe(name, nj)
+				if msg != "" {
+					ev := event.Log(r.clk.Now(), msg)
+					ev.Condition = name
+					r.emitDiag(ev)
+				}
+				return nil, fatal
+			}
 			r.emitDiag(event.Errorf(r.clk.Now(), fmt.Errorf("condition %q: matcher: %w", name, err)))
-			return nil
+			return nil, nil
 		}
+		decodedOne = true
 		if !v.Matched {
-			return nil
+			r.noteDecoded(trap, decodedOne)
+			return nil, nil
 		}
 		// In the narrowest payload mode the matchers still decide, but
 		// nothing they read out of the observation travels: the event
@@ -732,7 +815,17 @@ func (r *runner) evaluate(cond Condition, name string, obs source.Observation) *
 			extracted[k] = val
 		}
 	}
-	return &candidate{obs: obs, extracted: extracted}
+	r.noteDecoded(trap, decodedOne)
+	return &candidate{obs: obs, extracted: extracted}, nil
+}
+
+// noteDecoded clears a condition's non-JSON streak once one of its matchers
+// has decided about a body, which is proof the body decoded. A condition with
+// no matchers at all decides nothing and clears nothing.
+func (r *runner) noteDecoded(trap *jsonTrap, decoded bool) {
+	if trap != nil && decoded {
+		trap.decoded()
+	}
 }
 
 // advance moves a condition's cursor past every item in verdicts, for the

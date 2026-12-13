@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"sort"
-	"strconv"
 
 	"github.com/peter-trerotola/monitaurus/internal/event/state"
 	"github.com/peter-trerotola/monitaurus/internal/match"
@@ -276,6 +275,31 @@ func (t *tracker) cursorMissing(items []item) bool {
 // baselined reports whether the first poll has already been accounted for.
 func (t *tracker) baselined() bool { return t.cur.Baselined }
 
+// delivered reports whether the stored position already accounts for an item
+// with this identity and cursor value — that is, whether this item was emitted
+// before the run stopped.
+//
+// It answers for a *persisted outbox entry* the same question [tracker.selectNew]
+// answers for a freshly polled item, by the same two rules and in the same
+// order, so that "already delivered" means one thing in this package. The
+// position is a sound record to ask: it advances only after an event has been
+// checkpointed *and* written, so an item it covers reached the consumer, while
+// an item checkpointed in the crash window the outbox exists for sits at or
+// above the mark with its key unrecorded, and is correctly reported as not yet
+// delivered.
+//
+// A condition that is not tracking what is new, or has not baselined, has no
+// such record and never suppresses a replay.
+func (t *tracker) delivered(itemKey, cursor string) bool {
+	if t == nil || !t.cfg.newOnly() || !t.baselined() {
+		return false
+	}
+	if _, seen := t.keys[itemKey]; seen {
+		return true
+	}
+	return compareCursors(cursor, t.cur.Value) < 0
+}
+
 // baseline records the position of a first poll without emitting any of it.
 // It returns how many items were skipped, for the log line that says so.
 func (t *tracker) baseline(items []item) (int, error) {
@@ -503,37 +527,8 @@ func contentKey(body []byte) string {
 
 // compareCursors orders two cursor values.
 //
-// Two integers are compared numerically, so "9" precedes "10" — a sequence
-// number is the obvious cursor and must not be ordered as text. Everything
-// else is compared lexicographically, which is what an RFC 3339 timestamp, a
-// ULID and a fixed-width decimal like a Slack `ts` all want, and which cannot
-// lose precision the way reading them as floats would. An empty value is below
-// everything, so a condition with no cursor expression degenerates cleanly
-// into identity-only tracking.
-func compareCursors(a, b string) int {
-	if a == b {
-		return 0
-	}
-	switch {
-	case a == "":
-		return -1
-	case b == "":
-		return 1
-	}
-	ai, aErr := strconv.ParseInt(a, 10, 64)
-	bi, bErr := strconv.ParseInt(b, 10, 64)
-	if aErr == nil && bErr == nil {
-		switch {
-		case ai < bi:
-			return -1
-		case ai > bi:
-			return 1
-		default:
-			return 0
-		}
-	}
-	if a < b {
-		return -1
-	}
-	return 1
-}
+// The rules live in [match.CompareCursors], beside the programs that extract a
+// cursor in the first place, so that this live filter and `monitaurus match
+// --cursor-from` — which simulates it offline — cannot drift apart. This stays
+// as a name because it is used on nearly every line of this file.
+func compareCursors(a, b string) int { return match.CompareCursors(a, b) }

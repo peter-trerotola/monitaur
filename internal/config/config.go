@@ -1121,16 +1121,18 @@ func (c Condition) validate(path, name string, errs *ErrorList) {
 			checkCredential(hp, v, errs)
 			continue
 		}
-		if looksLikeSecret(v) {
-			errs.addf(hp, "%s", secretAdvice)
+		if hit, ok := looksLikeSecret(v); ok {
+			errs.addf(hp, "%s", secretError(hit))
 		}
 	}
-	if set["send"] && looksLikeSecret(c.Send) {
-		errs.addf(join(path, "send"), "%s", secretAdvice)
+	if set["send"] {
+		if hit, ok := looksLikeSecret(c.Send); ok {
+			errs.addf(join(path, "send"), "%s", secretError(hit))
+		}
 	}
 	for i, arg := range c.Cmd {
-		if looksLikeSecret(arg) {
-			errs.addf(fmt.Sprintf("%s.cmd[%d]", path, i), "%s", secretAdvice)
+		if hit, ok := looksLikeSecret(arg); ok {
+			errs.addf(fmt.Sprintf("%s.cmd[%d]", path, i), "%s", secretError(hit))
 		}
 	}
 	// An --env value is a credential position as surely as a token is: an
@@ -1144,8 +1146,8 @@ func (c Condition) validate(path, name string, errs *ErrorList) {
 			checkCredential(ep, v, errs)
 			continue
 		}
-		if looksLikeSecret(v) {
-			errs.addf(ep, "%s", secretAdvice)
+		if hit, ok := looksLikeSecret(v); ok {
+			errs.addf(ep, "%s", secretError(hit))
 		}
 	}
 }
@@ -1368,8 +1370,8 @@ func checkCredential(path, value string, errs *ErrorList) {
 	if IsCredentialRef(fields[len(fields)-1]) {
 		return
 	}
-	if looksLikeSecret(v) {
-		errs.addf(path, "%s", secretAdvice)
+	if hit, ok := looksLikeSecret(v); ok {
+		errs.addf(path, "%s", secretError(hit))
 		return
 	}
 	errs.addf(path, "must be a credential reference (%s) or a template like \"{{env:NAME}}\", not a literal value",
@@ -1384,40 +1386,106 @@ var secretPrefixes = []string{
 	"dop_v1_", "shpat_", "AKIA", "ASIA", "AIza", "ya29.",
 }
 
-// looksLikeSecret is a deliberately small heuristic: a value is treated as a
-// literal credential if it carries a known provider prefix, or if it is long,
-// unbroken and high-entropy in the way a generated token is and prose is not.
-//
-// Being a heuristic, it is used only where a false positive is cheap to work
-// around — the author writes "literal:VALUE" and thereby says so on purpose.
-func looksLikeSecret(s string) bool {
-	v := strings.TrimSpace(s)
-	if v == "" || IsCredentialRef(v) || IsTemplate(v) {
-		return false
-	}
-	// "Bearer ghp_..." hides the token behind a scheme word.
-	switch fields := strings.Fields(v); len(fields) {
-	case 1:
-	case 2:
-		v = fields[1]
-	default:
-		return false
-	}
-	for _, p := range secretPrefixes {
-		if strings.HasPrefix(v, p) && len(v) > len(p)+8 {
+// credentialSchemeWords are the words that introduce a credential in a header
+// value: "Bearer ghp_...", "Token abc...". They are the only reason the
+// heuristic looks past the first field of a value, and limiting the reduction
+// to them is what keeps an exec command line — "/tmp/checks.sh <sha>", which
+// is also two fields — from being read as a scheme followed by a token.
+var credentialSchemeWords = []string{"bearer", "token", "basic", "apikey", "api-key", "key", "secret"}
+
+// isCredentialSchemeWord reports whether word introduces a credential rather
+// than being a command name or an ordinary word. The trailing colon is
+// tolerated because authors write both "Bearer x" and "Token: x".
+func isCredentialSchemeWord(word string) bool {
+	w := strings.ToLower(strings.TrimSuffix(word, ":"))
+	for _, s := range credentialSchemeWords {
+		if w == s {
 			return true
 		}
 	}
-	return highEntropyToken(v)
+	return false
+}
+
+// secretHit records what the heuristic matched and on which part of the value,
+// so an error can say why a value was refused. Naming the pattern and the
+// offending substring is the difference between an author fixing the right
+// argument and an author blaming the wrong one.
+type secretHit struct {
+	// pattern describes the rule that matched, in prose an author can act
+	// on, such as `provider token prefix "ghp_"`.
+	pattern string
+	// substring is the exact text that matched, untruncated. Callers must
+	// render it through [redact] rather than printing it.
+	substring string
+}
+
+// redact shortens a suspected credential to its first 8 characters and its
+// length. The tradeoff is deliberate: enough of the value survives for an
+// author to recognise which argument offended, while a live credential never
+// reaches a terminal, a log or a CI transcript in usable form.
+func redact(s string) string {
+	const keep = 8
+	runes := []rune(s)
+	if len(runes) <= keep {
+		return fmt.Sprintf("%q (%d chars)", s, len(runes))
+	}
+	return fmt.Sprintf("%s… (%d chars)", string(runes[:keep]), len(runes))
+}
+
+// String renders a hit as the head of an error message: the pattern that
+// matched and the redacted text that matched it.
+func (h secretHit) String() string {
+	return fmt.Sprintf("%s matched %s", h.pattern, redact(h.substring))
+}
+
+// secretError is the message every literal-secret rejection carries: what
+// matched, on what, and then the unchanged remediation advice. The advice
+// alone named nothing, which is how a user came to blame a token that was
+// never the problem.
+func secretError(h secretHit) string {
+	return h.String() + "; " + secretAdvice
+}
+
+// looksLikeSecret is a deliberately small heuristic: a value is treated as a
+// literal credential if it carries a known provider prefix, or if it is long,
+// unbroken and high-entropy in the way a generated token is and prose is not.
+// It returns the matching rule alongside the verdict so the caller can say
+// what tripped.
+//
+// Being a heuristic, it is used only where a false positive is cheap to work
+// around — the author writes "literal:VALUE" and thereby says so on purpose.
+func looksLikeSecret(s string) (secretHit, bool) {
+	v := strings.TrimSpace(s)
+	if v == "" || IsCredentialRef(v) || IsTemplate(v) {
+		return secretHit{}, false
+	}
+	// "Bearer ghp_..." hides the token behind a scheme word, so look past
+	// that one word — but only when it really is a scheme word. Any other
+	// two-field value is a command line or prose and is judged whole,
+	// which the space alone is enough to clear.
+	if fields := strings.Fields(v); len(fields) == 2 && isCredentialSchemeWord(fields[0]) {
+		v = fields[1]
+	}
+	for _, p := range secretPrefixes {
+		if strings.HasPrefix(v, p) && len(v) > len(p)+8 {
+			return secretHit{pattern: fmt.Sprintf("provider token prefix %q", p), substring: v}, true
+		}
+	}
+	if pattern, ok := highEntropyToken(v); ok {
+		return secretHit{pattern: pattern, substring: v}, true
+	}
+	return secretHit{}, false
 }
 
 // highEntropyToken reports whether v has the shape of a generated secret: at
 // least 24 characters from a token alphabet, either long hex or mixed-case
-// with digits, carrying more than 3.2 bits of entropy per character.
-func highEntropyToken(v string) bool {
+// with digits, carrying more than 3.2 bits of entropy per character. On a
+// match it also describes the shape it saw, including the measurement, so the
+// error can be argued with instead of merely obeyed.
+func highEntropyToken(v string) (string, bool) {
 	const minLen = 24
 	if len(v) < minLen {
-		return false
+		return "", false
 	}
 	var digits, upper, lower int
 	for _, r := range v {
@@ -1434,21 +1502,29 @@ func highEntropyToken(v string) bool {
 		default:
 			// Spaces, colons, slashes, punctuation, non-ASCII: a
 			// URL or a sentence, not a token.
-			return false
+			return "", false
 		}
 	}
 	if digits == 0 {
-		return false
+		return "", false
 	}
+	const minEntropy = 3.2
+	h := entropy(v)
 	if isHex(v) {
-		return entropy(v) > 3.2
+		if h > minEntropy {
+			return fmt.Sprintf("high-entropy hex literal (%d chars, %.2f bits/char)", len([]rune(v)), h), true
+		}
+		return "", false
 	}
 	if upper == 0 || lower == 0 {
 		// Generated tokens mix cases; "build-2024-01-02-final" does
 		// not.
-		return false
+		return "", false
 	}
-	return entropy(v) > 3.2
+	if h > minEntropy {
+		return fmt.Sprintf("high-entropy mixed-case token (%d chars, %.2f bits/char)", len([]rune(v)), h), true
+	}
+	return "", false
 }
 
 func isHex(v string) bool {

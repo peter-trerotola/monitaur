@@ -68,11 +68,11 @@ func CompileJSONPath(spec JSONPathSpec) (*JSONPathMatcher, error) {
 // error: the matcher cannot reach a decision about it.
 func (m *JSONPathMatcher) Match(obs source.Observation) (Verdict, error) {
 	if len(obs.Body) == 0 {
-		return Verdict{}, fmt.Errorf("jsonpath matcher: empty body")
+		return Verdict{}, &NotJSON{What: "jsonpath matcher"}
 	}
 	var input any
 	if err := json.Unmarshal(obs.Body, &input); err != nil {
-		return Verdict{}, fmt.Errorf("jsonpath matcher: body is not valid JSON: %w", err)
+		return Verdict{}, &NotJSON{What: "jsonpath matcher", Body: obs.Body, Err: err}
 	}
 	results := m.expr.Get(input)
 	if len(results) == 0 {

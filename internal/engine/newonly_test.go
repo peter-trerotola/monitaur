@@ -133,8 +133,16 @@ func releaseWhenQuiet(clk *gatedClock, bufs []*syncBuffer, srcs ...*testkit.Scri
 			}
 			return n
 		}
+		// The stability window is generous on purpose. "Nothing has been
+		// written for a while" is the only signal available here — a run
+		// that legitimately reports nothing looks identical to one whose
+		// goroutine has not been scheduled yet — and releasing the held
+		// timeout early makes the run time out instead of reporting what
+		// it was about to report. A loaded CI runner can stall a
+		// goroutine for tens of milliseconds, so the quiet period is
+		// measured in hundreds.
 		last, stable := -1, 0
-		for stable < 5 {
+		for stable < 30 {
 			time.Sleep(10 * time.Millisecond)
 			if n := size(); n == last {
 				stable++

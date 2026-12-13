@@ -295,6 +295,35 @@ cannot quietly carry a secret into version control. A false positive is cheap
 to override: write `literal:VALUE` and you have said on purpose that you meant
 it.
 
+Every refusal names **the pattern that matched and the substring that matched
+it**, truncated to its first few characters:
+
+{% raw %}
+```
+conditions.default.token: provider token prefix "ghp_" matched ghp_0123… (40 chars); this
+looks like a literal secret; use a credential reference such as "env:NAME", "file:/path",
+"cmd:...", "keychain:NAME" or "stdin:" (or a template like "Bearer {{env:NAME}}") so the
+value never lives in the config file
+```
+{% endraw %}
+
+The substring is truncated rather than echoed in full: it has to be enough to
+identify *which* value offended, and no more than that, because the message
+itself ends up in logs and transcripts. Earlier releases named neither, which
+sent at least one operator hunting a helper script path that was never the
+trigger.
+
+## Harness permission boundaries are not monitaurus decisions
+
+Worth stating because it has been mistaken for a defect. An agent harness may
+refuse to run a monitaurus command of its own accord — one reviewer's native
+`watch mcp` invocation was denied by its harness as `[Data Exfiltration]`,
+because the command named an internal URL and a credential reference. That is
+the harness's permission boundary doing its job, and it is expected interplay:
+monitaurus is an ordinary subprocess with no say in whether it is allowed to
+start, so a denial is resolved with the harness's own permission configuration,
+never by reshaping the command to evade it.
+
 ## What monitaurus never does
 
 - **It never stores a credential.** There is no credential cache, no config

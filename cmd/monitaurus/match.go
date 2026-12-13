@@ -26,13 +26,39 @@ type matchOpts struct {
 	input  string
 	target string
 	meta   []string
+	// cursorFrom is the stored high-water mark --cursor-from asks the
+	// stateless matcher to pretend it resumed from. It lives here rather
+	// than on [runFlags] because no run takes it: a run's mark comes from
+	// its own state store, and inventing one would be a way to skip items
+	// that were never delivered.
+	cursorFrom string
 }
 
 // verdictLine is the one NDJSON object `match` writes. It is deliberately not
 // an event from internal/event: this is a verdict about a sample, not
 // something that happened in the world, and giving it the event envelope
 // would invite a consumer to treat it as one.
+// The item fields are all omitempty and all absent from an invocation that
+// names no stream flag, so the one-line verdict every earlier release wrote is
+// still written byte for byte.
 type verdictLine struct {
+	// Item is the item's position in the sample, present only when the
+	// sample was split. It is a pointer so that item 0 is reported as 0
+	// rather than omitted as a zero value.
+	Item *int `json:"item,omitempty"`
+	// Key, Cursor and Dups report what --key and --cursor made of this
+	// item. Dups mirrors the engine's dups_collapsed: how many same-key
+	// siblings in this sample this one item stands in for.
+	Key    string `json:"key,omitempty"`
+	Cursor string `json:"cursor,omitempty"`
+	Dups   int    `json:"dups_collapsed,omitempty"`
+	// State is "new" or "already-delivered" under --emit new, and absent
+	// otherwise, so a consumer can tell "this filter reports nothing about
+	// delivery" from "this item is history".
+	State string `json:"state,omitempty"`
+	// Note carries a per-item caveat that is not an error — a --cursor that
+	// found no value in this item, for instance.
+	Note      string            `json:"note,omitempty"`
 	Matched   bool              `json:"matched"`
 	Extracted map[string]string `json:"extracted,omitempty"`
 	Error     string            `json:"error,omitempty"`
@@ -43,20 +69,39 @@ func newMatchCmd() *cobra.Command {
 	mo := &matchOpts{}
 	cmd := &cobra.Command{
 		Use:   "match [flags]",
-		Short: "Test a matcher set against a captured sample and exit",
-		Long: "match answers the question `wait` would answer, against a sample you\n" +
-			"already have, immediately. The matcher flags are the ones `wait` takes, so\n" +
-			"a filter proved here can be pasted into a wait unchanged — which is the\n" +
-			"point: a filter debugged against a sample costs seconds, and the same\n" +
-			"filter debugged against a real event source costs the whole timeout.\n\n" +
+		Short: "Test a matcher set, item by item, against a captured sample and exit",
+		Long: "match is MATCHER TRUTH about a sample you already hold: it answers the\n" +
+			"question `wait` would answer, immediately and offline. `wait --prove` is\n" +
+			"the other half of the pair — the PRE-ARM GATE that refuses to start a real\n" +
+			"run whose filter cannot match. Both understand items. Use this one to\n" +
+			"debug a filter, that one to stop a broken filter from sitting silent for a\n" +
+			"whole --timeout.\n\n" +
+			"The matcher flags are the ones `wait` takes, so a filter proved here can\n" +
+			"be pasted into a wait unchanged.\n\n" +
 			"The sample's body is read from stdin, or from --input FILE. --meta k=v\n" +
 			"supplies the observation metadata a source would have attached (status,\n" +
 			"exit_code) and --target the thing observed, which is what --glob tests.\n\n" +
-			"Alternatively, -c <file> --name <condition> tests the matcher set one\n" +
-			"condition in a configuration file declares. The condition's source is\n" +
-			"ignored; nothing is observed either way.\n\n" +
-			"Exactly one NDJSON verdict goes to stdout. The exit code is the answer:\n" +
-			"0 matched, 1 did not match, 2 the invocation or a pattern was wrong.",
+			"ITEMS. --items EXPR splits the sample the way a run splits a poll, and the\n" +
+			"matchers are then evaluated once per item, one verdict line each, so it is\n" +
+			"visible which item matched and why. --key EXPR gives an item its identity;\n" +
+			"within one sample that collapses duplicate items into one verdict carrying\n" +
+			"dups_collapsed, which is all a key can do here — suppressing an item seen\n" +
+			"on an earlier poll needs delivery state, and a sample has none.\n\n" +
+			"--emit new is accepted and is honest about being stateless: with no stored\n" +
+			"cursor every item is \"new\", while a live first poll would instead baseline\n" +
+			"this sample and emit nothing. match says so, loudly, on stderr.\n" +
+			"--cursor-from VALUE closes that gap: with --cursor and --emit new it\n" +
+			"simulates a run resumed at VALUE, reporting items at or behind the mark as\n" +
+			"already-delivered and items beyond it as new, in the same order and with\n" +
+			"the same tie-breaking the live filter uses.\n\n" +
+			"Alternatively, -c <file> --name <condition> tests one condition a\n" +
+			"configuration file declares, items and cursor included. The condition's\n" +
+			"source is ignored; nothing is observed either way.\n\n" +
+			"One NDJSON verdict goes to stdout, or one per item when the sample is\n" +
+			"split. The exit code is the answer: 0 matched, 1 did not match, 2 the\n" +
+			"invocation or a pattern was wrong. Under --items, 0 means at least one\n" +
+			"item a run would deliver matched; an already-delivered item is reported\n" +
+			"but never carries the verdict.",
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -67,6 +112,8 @@ func newMatchCmd() *cobra.Command {
 	cmd.Flags().StringVarP(&rf.configPath, "config", "c", "", "read the matcher set from a YAML or JSON configuration file")
 	cmd.Flags().StringVar(&rf.name, "name", "", "with -c, the condition whose matcher set to test")
 	registerMatcherFlags(cmd.Flags(), rf)
+	registerStreamFlags(cmd.Flags(), rf)
+	cmd.Flags().StringVar(&mo.cursorFrom, "cursor-from", "", "with --cursor --emit new, simulate a run resumed at this high-water mark")
 	cmd.Flags().StringVar(&mo.input, "input", "", "read the sample body from this file instead of stdin")
 	cmd.Flags().StringVar(&mo.target, "target", "", "the observation target --glob is tested against")
 	cmd.Flags().StringArrayVar(&mo.meta, "meta", nil, "observation metadata, as key=value (repeatable)")
@@ -74,7 +121,15 @@ func newMatchCmd() *cobra.Command {
 }
 
 func runMatch(cmd *cobra.Command, rf *runFlags, mo *matchOpts) error {
-	specs, err := matchSpecsFor(cmd, rf)
+	cond, err := matchConditionFor(cmd, rf)
+	if err != nil {
+		return usageErr(err)
+	}
+	specs, err := matcherSpecs(cond)
+	if err != nil {
+		return usageErr(err)
+	}
+	stream, err := compileStream(cond, mo)
 	if err != nil {
 		return usageErr(err)
 	}
@@ -103,14 +158,20 @@ func runMatch(cmd *cobra.Command, rf *runFlags, mo *matchOpts) error {
 		Meta:   meta,
 	}
 
-	line, matched := evaluateSample(matchers, obs)
-	if line.Error != "" {
-		// stdout stays machine-readable, so the human-facing half of a
-		// matcher failure goes to stderr, as it does during a run.
-		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "monitaurus: matcher:", line.Error)
+	lines, matched, err := matchVerdicts(cmd, matchers, stream, obs)
+	if err != nil {
+		return usageErr(err)
 	}
-	if err := writeVerdict(cmd.OutOrStdout(), line); err != nil {
-		return err
+	for _, line := range lines {
+		if line.Error != "" {
+			// stdout stays machine-readable, so the human-facing half
+			// of a matcher failure goes to stderr, as it does during a
+			// run.
+			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "monitaurus: matcher:", line.Error)
+		}
+		if err := writeVerdict(cmd.OutOrStdout(), line); err != nil {
+			return err
+		}
 	}
 	if matched {
 		return nil
@@ -118,6 +179,44 @@ func runMatch(cmd *cobra.Command, rf *runFlags, mo *matchOpts) error {
 	// Not matching is an answer, not a failure: it is reported as an exit
 	// code with nothing more to say.
 	return &exitError{code: exitRuntime, silent: true}
+}
+
+// matchVerdicts produces the lines this invocation writes: one, for an
+// invocation that names no stream flag, or one per item for a sample that is
+// split.
+//
+// The two paths are kept apart deliberately. `match` is a contract other tools
+// parse, and this is a patch release: an invocation that asks for nothing new
+// must take the single-verdict path it always took and produce the same bytes,
+// so the item machinery is not allowed anywhere near it.
+func matchVerdicts(cmd *cobra.Command, matchers []match.Matcher, s matchStream, obs source.Observation) ([]verdictLine, bool, error) {
+	if !s.active() {
+		line, matched := evaluateSample(matchers, obs)
+		return []verdictLine{line}, matched, nil
+	}
+	if s.newOnly && !s.fromSet {
+		// Said before the verdicts, so that a caller reading a terminal
+		// top to bottom learns what "new" means here before reading it
+		// on every line.
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), statelessEmitNewNote)
+	}
+
+	items, err := splitSample(s, obs)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(items) == 0 {
+		// An expression that yields nothing is the most common way a
+		// stream filter is wrong, and the least visible: with no items
+		// there is nothing to report a verdict about, so the verdict is
+		// about the split itself.
+		msg := fmt.Sprintf("items %q produced no items from this sample, so there was nothing to match", s.items.Expr())
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "monitaurus: match:", msg)
+		return []verdictLine{{Error: msg}}, false, nil
+	}
+
+	lines, matched := itemVerdicts(matchers, s, s.arrange(items))
+	return lines, matched, nil
 }
 
 // evaluateSample runs every matcher against obs, ANDing the verdicts and
@@ -154,16 +253,21 @@ func writeVerdict(w io.Writer, line verdictLine) error {
 	return nil
 }
 
-// matchSpecsFor assembles the specs to compile, from either a configuration
-// file's condition or the matcher flags. Both paths go through
-// [matcherSpecs], which is the same function `wait` uses, so the two commands
-// cannot build a matcher set differently.
-func matchSpecsFor(cmd *cobra.Command, rf *runFlags) ([]match.Spec, error) {
+// matchConditionFor assembles the condition this invocation tests: the one a
+// configuration file declares, or the one the flags describe.
+//
+// It returns a whole [config.Condition] rather than just the matcher specs
+// because the matchers are no longer the only thing being rehearsed — --items,
+// --key, --cursor and --emit belong to the same description, and a condition is
+// the shape that already carries all of them. Both paths then go through
+// [matcherSpecs] and [compileStream], the same functions a run goes through, so
+// neither command can build a filter the other would build differently.
+func matchConditionFor(cmd *cobra.Command, rf *runFlags) (config.Condition, error) {
 	if rf.configPath == "" {
 		if rf.name != "" {
-			return nil, fmt.Errorf("--name selects a condition from -c <file>; without -c there is no document to select from")
+			return config.Condition{}, fmt.Errorf("--name selects a condition from -c <file>; without -c there is no document to select from")
 		}
-		return matcherSpecs(config.Condition{
+		return config.Condition{
 			Regex:    rf.regex,
 			JQ:       rf.jq,
 			CSS:      rf.css,
@@ -172,26 +276,40 @@ func matchSpecsFor(cmd *cobra.Command, rf *runFlags) ([]match.Spec, error) {
 			Status:   rf.status,
 			Negate:   rf.negate,
 			Extract:  extractMap(rf.extract),
-		})
+			Items:    rf.items,
+			Key:      rf.key,
+			Cursor:   rf.cursor,
+			Emit:     rf.emit,
+		}, nil
 	}
 
 	for _, name := range matcherFlagNames {
 		if cmd.Flags().Changed(name) {
-			return nil, fmt.Errorf("-c and --%s describe two different matcher sets; use one or the other", name)
+			return config.Condition{}, fmt.Errorf("-c and --%s describe two different matcher sets; use one or the other", name)
+		}
+	}
+	// The stream flags are refused alongside -c for the same reason: the
+	// condition already says how its payload splits, and a flag that
+	// disagreed would prove a filter the run does not have. --cursor-from is
+	// the exception, because it describes the simulated run rather than the
+	// condition.
+	for _, name := range streamFlagNames {
+		if cmd.Flags().Changed(name) {
+			return config.Condition{}, fmt.Errorf("-c and --%s describe the item stream twice; the condition in %s already says how its payload splits", name, rf.configPath)
 		}
 	}
 	if rf.name == "" {
-		return nil, fmt.Errorf("match -c <file> needs --name <condition> to say which matcher set to test")
+		return config.Condition{}, fmt.Errorf("match -c <file> needs --name <condition> to say which matcher set to test")
 	}
 	f, err := config.Load(rf.configPath)
 	if err != nil {
-		return nil, err
+		return config.Condition{}, err
 	}
 	c, ok := f.Conditions[rf.name]
 	if !ok {
-		return nil, fmt.Errorf("%s has no condition %q; it declares %s", rf.configPath, rf.name, strings.Join(conditionNames(f), ", "))
+		return config.Condition{}, fmt.Errorf("%s has no condition %q; it declares %s", rf.configPath, rf.name, strings.Join(conditionNames(f), ", "))
 	}
-	return matcherSpecs(c)
+	return c, nil
 }
 
 // conditionNames lists a document's conditions in sorted order, for the error

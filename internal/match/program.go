@@ -112,11 +112,11 @@ func Render(v any) string {
 // reach a program's input, with one error message for a body that is not JSON.
 func Decode(raw []byte) (any, error) {
 	if len(raw) == 0 {
-		return nil, errors.New("empty body")
+		return nil, &NotJSON{What: "--items expression"}
 	}
 	var v any
 	if err := json.Unmarshal(raw, &v); err != nil {
-		return nil, fmt.Errorf("body is not valid JSON: %w", err)
+		return nil, &NotJSON{What: "--items expression", Body: raw, Err: err}
 	}
 	return v, nil
 }

@@ -350,3 +350,83 @@ func TestOpenCreatesStateDirectory(t *testing.T) {
 		t.Errorf("state file not written: %v", err)
 	}
 }
+
+// TestDiscardDropsProvenEventsAndAdvancesTheWatermark covers the retirement
+// path that is not an acknowledgement: a run that can prove from its own
+// delivery cursor that an outbox entry was printed drops it without waiting
+// for the consumer to say so. Without this an entry would be replayed and
+// suppressed on every restart for the life of the run.
+func TestDiscardDropsProvenEventsAndAdvancesTheWatermark(t *testing.T) {
+	dir := t.TempDir()
+	st, err := Open(dir, "discard")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	for i := 0; i < 4; i++ {
+		if _, err := st.Checkpoint(event.New(event.KindMatch, time.Unix(0, 0).UTC())); err != nil {
+			t.Fatalf("checkpoint %d: %v", i, err)
+		}
+	}
+
+	// Retire the first two; the watermark moves to just below the oldest
+	// entry still outstanding.
+	if err := st.Discard(map[int]bool{1: true, 2: true}); err != nil {
+		t.Fatalf("discard: %v", err)
+	}
+	if got := st.Pending(); got != 2 {
+		t.Errorf("pending = %d, want 2", got)
+	}
+	if got := st.Acked(); got != 2 {
+		t.Errorf("acked = %d, want 2", got)
+	}
+
+	// Retiring the rest accounts for everything assigned.
+	if err := st.Discard(map[int]bool{3: true, 4: true}); err != nil {
+		t.Fatalf("discard the rest: %v", err)
+	}
+	if got := st.Pending(); got != 0 {
+		t.Errorf("pending = %d, want 0", got)
+	}
+	if got := st.Acked(); got != st.LastSeq() {
+		t.Errorf("acked = %d, want last_seq %d", got, st.LastSeq())
+	}
+
+	// It survives a reload: the retirement was checkpointed, not just
+	// applied in memory.
+	again, err := Open(dir, "discard")
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	if got := again.Pending(); got != 0 {
+		t.Errorf("after reload pending = %d, want 0", got)
+	}
+
+	// An empty set is a no-op rather than a checkpoint.
+	if err := again.Discard(nil); err != nil {
+		t.Fatalf("discard nothing: %v", err)
+	}
+}
+
+// TestDiscardLeavesAnOutstandingGapAlone checks the watermark is not advanced
+// past an entry that is still outstanding: retiring a later entry while an
+// earlier one waits must not claim the earlier one was accounted for.
+func TestDiscardLeavesAnOutstandingGapAlone(t *testing.T) {
+	st, err := Open(t.TempDir(), "gap")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	for i := 0; i < 3; i++ {
+		if _, err := st.Checkpoint(event.New(event.KindMatch, time.Unix(0, 0).UTC())); err != nil {
+			t.Fatalf("checkpoint %d: %v", i, err)
+		}
+	}
+	if err := st.Discard(map[int]bool{3: true}); err != nil {
+		t.Fatalf("discard: %v", err)
+	}
+	if got := st.Acked(); got != 0 {
+		t.Errorf("acked = %d, want 0: seq 1 is still outstanding", got)
+	}
+	if got := st.Pending(); got != 2 {
+		t.Errorf("pending = %d, want 2", got)
+	}
+}

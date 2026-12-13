@@ -132,6 +132,73 @@ A sample may be a whole payload or a single item: with `--items` set, the
 matchers are tried against the sample *and* against each item it splits into,
 and matching either is enough.
 
+#### The sample shape for an item stream, and why the first poll still logs
+
+This trips people up, so it is worth stating flatly. For an itemized stream the
+sample is **the whole wrapped payload the tool returns**, exactly as it comes
+back — not one bare item:
+
+```json
+{"documents":[{"id":"m1","update_time":"2026-12-13T04:30:06Z","data":{"senderId":"a-someone"}}]}
+```
+
+`--prove` then splits it with your `--items` expression and checks the matchers
+against one real item. Two separate things are being decided, and conflating
+them is the mistake:
+
+- **`--prove` asks "can this matcher ever say yes?"** It is a pre-arm gate
+  against a sample you hold, and it answers before any credential is resolved.
+- **`--emit new` asks "has this item been delivered before?"** It is delivery
+  state, and it knows nothing about your sample.
+
+So a proven run's **first poll still baselines and still emits nothing**, and
+the `baseline: N item(s) already present, not reported` line on stderr is the
+run working correctly. It is not a failed proof, and it is not a missed match.
+If you want the proof to describe the event you are waiting *for* rather than
+the state you are in, write the sample as the desired future item — see
+[Prove against the future, not the present](#prove-against-the-future-not-the-present).
+
+#### `match` for matcher truth, `--prove` for the gate
+
+The two are not rivals, and since v2.2.1 both understand items:
+
+| | `monitaurus match` | `wait --prove` |
+| --- | --- | --- |
+| Asks | is my matcher right about this payload? | may this run arm at all? |
+| Needs | a sample file or stdin | a sample file, plus the real run |
+| Reaches the network | never | only after the proof passes |
+| Items | `--items`, `--key`, `--emit`, `--cursor`, `--cursor-from` | `--items` and the rest of the run's own flags |
+
+`match --items` evaluates the matchers **once per item** and prints a verdict
+line each, which is how you find out *which* item your filter disagrees with.
+`--key` dedupes within the one sample. `--emit new` is the honest edge: `match`
+holds no delivery state, so every item in a sample is "new" to it and it says
+so loudly rather than pretending. To prove a *resumed* new-only filter, say
+where it resumed from with `--cursor-from`:
+
+<!-- test: match-cursor-from -->
+```sh
+cat > docs.json <<'JSON'
+{"documents":[{"id":"m1","update_time":"2026-12-13T00:00:01Z"},{"id":"m2","update_time":"2026-12-13T00:00:02Z"},{"id":"m3","update_time":"2026-12-13T00:00:03Z"}]}
+JSON
+
+monitaurus match --input docs.json \
+  --items '.documents[]' \
+  --key '.id + "@" + .update_time' \
+  --cursor '.update_time' \
+  --emit new --cursor-from '2026-12-13T00:00:02Z' \
+  --jq '.id != null'
+```
+
+```json
+{"item":0,"key":"m1@2026-12-13T00:00:01Z","cursor":"2026-12-13T00:00:01Z","state":"already-delivered","matched":true}
+{"item":1,"key":"m2@2026-12-13T00:00:02Z","cursor":"2026-12-13T00:00:02Z","state":"already-delivered","matched":true}
+{"item":2,"key":"m3@2026-12-13T00:00:03Z","cursor":"2026-12-13T00:00:03Z","state":"new","matched":true}
+```
+
+**Executed by tests.** That is exactly what the next live poll of a run stopped
+at `2026-12-13T00:00:02Z` would emit — one event, for `m3`.
+
 > **Before you pipe a payload anywhere:** what a wait returns was written by
 > whoever could post to the thing being watched, and these recipes end by
 > putting it in front of an agent. Prefer `--payload extracted` with narrow
@@ -223,13 +290,24 @@ monitaurus wait mcp \
   --args '{"channel_id":"C0123ABCD","limit":50}' \
   --items '.messages[]' --key .ts --cursor .ts --emit new \
   --jq 'has("text")' --prove sample.json \
+  --extract user=.user --extract ts=.ts \
+  --payload extracted \
   --run-id chat-C0123ABCD --resumable \
   --interval 1s --timeout 20s
 ```
 
 ```json
-{"event":"match","ts":"2026-12-12T05:02:46.119Z","seq":1,"condition":"default","source":"mcp","target":"get_channel_history@slack-mcp-server","matched":{"default":"true"},"item_key":"1797003766.000400","cursor":"1797003766.000400","untrusted":true,"payload":{"text":"disk full","ts":"1797003766.000400","user":"U024BE7LH"}}
+{"event":"match","ts":"2026-12-12T05:02:46.119Z","seq":1,"condition":"default","source":"mcp","target":"get_channel_history@slack-mcp-server","matched":{"default":"true"},"extracted":{"ts":"1797003766.000400","user":"U024BE7LH"},"item_key":"1797003766.000400","cursor":"1797003766.000400","untrusted":true}
 ```
+
+`--payload extracted` is the shape shown here on purpose: **chat text is
+third-party-authored data, and the monitor does not need it.** Knowing *who*
+wrote and *when* is enough to decide whether to go and read the room with your
+normal tools; carrying the message body into the event carries it into the
+agent's context, which costs tokens and widens the prompt-injection surface
+for no gain. Note that `untrusted: true` is still set — a small payload is not
+a trusted one. Drop the two `--extract` flags and `--payload extracted` if you
+genuinely want the body on the event.
 
 **Executed by tests** against a local fake MCP server whose message array grows
 between calls, the recipe run verbatim — including the `--prove` step, which is
@@ -478,6 +556,64 @@ monitaurus wait exec \
 
 **Executed by tests.**
 
+### The `gh --jq` raw-string trap
+
+**Field-tested.** This one cost a production operator a whole afternoon of
+monitors that looked healthy and were not, so it is the first thing to check
+when an `exec` wait never fires.
+
+`--cmd` must be a shell command line **whose stdout is JSON**. `gh`'s own
+`--jq` breaks that: it applies the filter itself and prints the *result*, which
+for a scalar field is a bare string with no quotes and no object around it.
+
+```sh
+# WRONG: prints `ad941ee7...` — a raw string, not JSON
+gh pr view 340 --repo octocat/hello-world --json headRefOid --jq .headRefOid
+```
+
+monitaurus `--jq` has nothing to decode, so it cannot reach a verdict, and the
+wait sits silent until it times out. A timeout is indistinguishable from "the
+event never happened", which is why the monitor looked quiet rather than
+broken. Since v2.2.1 it says so instead, once, on the first bad body:
+
+```json
+{"event":"log","ts":"2026-12-13T05:15:21.656Z","condition":"default","message":"condition \"default\": jq matcher: body is not JSON (first byte 'a' at offset 0); your --cmd may print a raw string — wrap it to emit JSON; --jq cannot match until then. for example `gh pr view 1 --json headRefOid --jq .headRefOid` prints a bare string, while `gh pr view 1 --json headRefOid` prints {\"headRefOid\":\"...\"}, which `--jq '.headRefOid != \"old\"'` can match"}
+```
+
+and, when **every** matcher on the condition needs JSON, it stops rather than
+waiting out the clock: three consecutive non-JSON bodies exit `3`, because a
+condition that cannot decode what its source prints can never match. One bad
+body is forgiven — sources hiccup — and a single good one clears the count.
+
+The fix is to drop `gh`'s `--jq` and let `--json` alone print the object:
+
+```sh
+#!/bin/sh
+exec gh pr view "$1" --repo octocat/hello-world --json headRefOid
+```
+
+Save it, then match the field on the object it prints. Invoke the helper as
+`sh /tmp/pr-head-json.sh` rather than relying on its executable bit:
+
+<!-- test: gh-head-change syntax -->
+```sh
+monitaurus wait exec \
+  --cmd 'sh /tmp/pr-head-json.sh 341' \
+  --jq '.headRefOid != "37fbdbc8cddc2d39e6e989af863fff82c1c5d157"' \
+  --prove /tmp/pr341-head-future.json \
+  --extract head=.headRefOid \
+  --payload extracted \
+  --interval 30s --timeout 30m \
+  --resumable --run-id dp341-head-change
+```
+
+**Syntax-checked by tests** (it needs a real repository). The same rule covers
+the other half of the report: a structured `gh api --jq` expression passed
+inline through `--cmd` also produced empty output and a mangled argument in
+practice. **Put the `gh` call in a small script that emits JSON, invoke it with
+`sh`, and let monitaurus do the parsing.** It is easier to test, it survives
+quoting, and `monitaurus match --input` can be pointed straight at its output.
+
 ### The exec fallback, without `gh`
 
 When `gh` is not installed, poll the REST API directly. The token stays a
@@ -522,6 +658,95 @@ monitaurus wait exec \
 
 **Syntax-checked by tests.** Eight hours of waiting costs zero tokens; run it
 as a background task and collect the exit code.
+
+## Wait for every check to finish: count what is pending, not what is total
+
+**Field-tested.** This is the single highest-value correction to come back from
+production use, and it applies to any "is the whole set done yet" wait.
+
+The tempting matcher is `total >= 21`: you looked, there were 21 checks, so
+wait for 21. It is wrong, and it is wrong in the direction that bites — **the
+check count changes while the run is in flight.** GitHub discovers more checks
+as earlier ones schedule the later ones; one PR in the field went from 20 to
+22 mid-run. A `total >= N` matcher either fires early, on a set that is not the
+final set, or never fires at all because `N` was a number from a different
+moment.
+
+Derive the state instead. Ask what is *outstanding*, and wait for it to be
+nothing:
+
+```sh
+#!/bin/sh
+exec gh api "repos/octocat/hello-world/commits/$1/check-runs?per_page=100" \
+  --jq '{total:(.check_runs|length),pending:([.check_runs[]|select(.status!="completed")]|length)}'
+```
+
+Note that `gh --jq` is fine *here*: it is building an object, so its stdout is
+still JSON. The trap in the previous section is specific to filters that print
+a bare scalar.
+
+<!-- test: gh-checks-pending syntax -->
+```sh
+monitaurus wait exec \
+  --cmd 'sh /tmp/pr-checks-json.sh 5d9a3c3b8bbc203005b102f84344e013710490fb' \
+  --jq '.pending == 0' \
+  --prove /tmp/checkruns-done.json \
+  --extract total=.total \
+  --payload extracted \
+  --interval 30s --timeout 30m \
+  --resumable --run-id dp340-checks
+```
+
+**Syntax-checked by tests.** `.pending == 0` is true only when every check the
+API currently knows about has reached `completed`, whatever that number turned
+out to be, and `--extract total=.total` records what it was for the record.
+
+One thing this deliberately does not do: it does not ask whether the checks
+*passed*. "Finished" and "green" are different questions — add
+`and ([.check_runs[]|select(.conclusion=="failure")]|length) == 0` to the
+helper's output and match on that too if you want both. A skipped check is
+`completed`, which is usually what you want.
+
+## Prove against the future, not the present
+
+**Field-tested.** `--prove` refuses to arm a wait whose filter does not match a
+sample. The obvious sample to reach for is the current state — and for a
+*change* wait that is exactly backwards.
+
+If you are waiting for a PR head to move off `37fbdbc8`, your matcher is
+`.headRefOid != "37fbdbc8..."`. Proving it against the current head proves the
+matcher says **no**, which is not what `--prove` checks, so the run refuses to
+start even though the filter is perfect. Write the sample as the **desired
+future event** instead:
+
+```sh
+# the event you are waiting for, not the state you are in
+echo '{"headRefOid":"newhash"}' > /tmp/pr341-head-future.json
+```
+
+Then do the other half, which is what makes this a technique rather than a
+workaround — **check that the current state does *not* match:**
+
+<!-- test: prove-future syntax -->
+```sh
+# 1. the future sample must match: the filter can fire at all
+monitaurus match --jq '.headRefOid != "37fbdbc8"' --input /tmp/pr341-head-future.json
+
+# 2. the current state must NOT match: the filter is not inverted
+sh /tmp/pr-head-json.sh 341 > /tmp/pr341-head-now.json
+monitaurus match --jq '.headRefOid != "37fbdbc8"' --input /tmp/pr341-head-now.json   # expect exit 1
+
+# 3. arm it with the future sample as the proof
+monitaurus wait exec --cmd 'sh /tmp/pr-head-json.sh 341' \
+  --jq '.headRefOid != "37fbdbc8"' --prove /tmp/pr341-head-future.json \
+  --interval 30s --timeout 30m
+```
+
+**Syntax-checked by tests.** Together those two checks catch both failure
+modes a change-wait has: a filter that can never say yes, and a filter that
+says yes *already*. Step 2 is the one people skip, and an inverted filter that
+matches the present fires instantly on the first poll — which looks like a
+successful wait and is not one.
 
 ## Wait for a deploy endpoint to go green
 
@@ -904,6 +1129,8 @@ monitaurus wait webhook \
   --hmac-header X-Hub-Signature-256 \
   --jq '.workflow_run.conclusion == "success"' \
   --extract name='.workflow_run.name' \
+  --extract conclusion='.workflow_run.conclusion' \
+  --payload extracted \
   --prove sample.json \
   --timeout 30m &
 
@@ -918,9 +1145,15 @@ wait
 ```json
 {"event":"open","ts":"2026-12-12T05:11:42.421Z","condition":"default"}
 {"event":"log","ts":"2026-12-12T05:11:42.421Z","message":"webhook: listening on 127.0.0.1:38417/gh"}
-{"event":"match","ts":"2026-12-12T05:11:43.567Z","seq":1,"condition":"default","source":"webhook","target":"/gh","matched":{"default":"true"},"extracted":{"name":"ci"},"untrusted":true,"payload":{"action":"completed","workflow_run":{"name":"ci","conclusion":"success"}}}
+{"event":"match","ts":"2026-12-12T05:11:43.567Z","seq":1,"condition":"default","source":"webhook","target":"/gh","matched":{"default":"true"},"extracted":{"conclusion":"success","name":"ci"},"untrusted":true}
 {"event":"done","ts":"2026-12-12T05:11:43.567Z","exit_code":0,"reason":"matched"}
 ```
+
+`--payload extracted` is shown here for the same reason it is shown on the
+chat recipe: **a webhook body is written by whoever can reach the listener**,
+so the narrow shape — the two fields the decision actually needs — is the one
+to reach for first. The whole body is one `--payload full` away when you want
+it.
 
 **Executed by tests**, the recipe run verbatim against a real listener on a
 real socket — signature included. `wait` exits 0 on the first POST that

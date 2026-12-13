@@ -178,6 +178,10 @@ type Config struct {
 
 // Source polls one GitHub endpoint. It satisfies [source.Source].
 type Source struct {
+	// Kicker lets an operator trigger an immediate poll; see
+	// [source.Poker].
+	source.Kicker
+
 	cfg       Config
 	clk       clock.Clock
 	client    *http.Client
@@ -325,17 +329,20 @@ func (s *Source) Run(ctx context.Context, out chan<- source.Observation) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-tick:
-			tick = s.clk.After(s.cfg.Interval)
-			obs, err := s.poll(ctx)
-			if err != nil {
-				return err
-			}
-			for _, o := range obs {
-				select {
-				case out <- o:
-				case <-ctx.Done():
-					return ctx.Err()
-				}
+		case <-s.Kicked():
+			// An operator poked --check: poll now, and restart the
+			// cadence from here.
+		}
+		tick = s.clk.After(s.cfg.Interval)
+		obs, err := s.poll(ctx)
+		if err != nil {
+			return err
+		}
+		for _, o := range obs {
+			select {
+			case out <- o:
+			case <-ctx.Done():
+				return ctx.Err()
 			}
 		}
 	}

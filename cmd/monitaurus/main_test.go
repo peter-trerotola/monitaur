@@ -82,6 +82,7 @@ func TestUnknownCommandIsAUsageError(t *testing.T) {
 func TestEveryDeclaredSubcommandExists(t *testing.T) {
 	want := map[string]bool{
 		"wait": false, "watch": false, "check": false,
+		"poke": false, "ps": false, "resume": false,
 		"sources": false, "hook": false, "serve": false, "version": false,
 	}
 	for _, c := range newRootCmd().Commands() {

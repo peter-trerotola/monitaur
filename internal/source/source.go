@@ -12,6 +12,7 @@ package source
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 )
 
@@ -59,6 +60,48 @@ type Source interface {
 	// source after a backoff delay, unless the error satisfies [IsFatal],
 	// in which case the run ends.
 	Run(ctx context.Context, out chan<- Observation) error
+}
+
+// Poker is optionally implemented by sources that poll on an interval: a
+// PollNow call asks for one immediate poll, skipping whatever is left of the
+// current interval. It must never block — a source that cannot honour the
+// request right now drops it, since the next scheduled poll is coming anyway.
+//
+// It exists for `monitaurus poke --check`: an operator (or an agent in
+// another terminal) saying "look again now" without restarting the wait.
+// Streaming and push sources have nothing to poll, so they simply do not
+// implement it.
+type Poker interface {
+	PollNow()
+}
+
+// Kicker is the shared implementation of [Poker] for polling sources: a
+// non-blocking, buffered "poll now" handshake. Embed it in a source and add
+// `case <-s.Kicked():` beside the interval arm of the poll loop's select.
+//
+// The channel is created lazily under a sync.Once so that embedding it costs
+// no constructor change and PollNow is safe before, during and after Run.
+type Kicker struct {
+	once sync.Once
+	ch   chan struct{}
+}
+
+// PollNow implements [Poker]: it requests one immediate poll and never
+// blocks. A request that arrives while one is already pending coalesces with
+// it, which is the right answer — "now" twice is still now.
+func (k *Kicker) PollNow() {
+	select {
+	case k.c() <- struct{}{}:
+	default:
+	}
+}
+
+// Kicked returns the channel the poll loop selects on next to its interval.
+func (k *Kicker) Kicked() <-chan struct{} { return k.c() }
+
+func (k *Kicker) c() chan struct{} {
+	k.once.Do(func() { k.ch = make(chan struct{}, 1) })
+	return k.ch
 }
 
 // FatalError marks a source failure as unrecoverable, so the engine stops

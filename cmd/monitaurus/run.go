@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/peter-trerotola/monitaurus/internal/config"
+	"github.com/peter-trerotola/monitaurus/internal/control"
 	"github.com/peter-trerotola/monitaurus/internal/engine"
 	"github.com/peter-trerotola/monitaurus/internal/event"
 	"github.com/peter-trerotola/monitaurus/internal/secret"
@@ -157,7 +158,7 @@ func runEngine(cmd *cobra.Command, rf *runFlags, f *config.File, bc *buildCtx, w
 	// and it is safe to call from a source's own goroutine.
 	bc.announce = func(msg string) { _ = enc.Encode(event.Log(nowUTC(), msg)) }
 
-	opts, st, err := engineOptions(f, rf, bc, enc, watchForever)
+	opts, st, runID, err := engineOptions(f, rf, bc, enc, watchForever)
 	if err != nil {
 		// Everything engineOptions rejects is a description of the run
 		// that cannot be carried out: a bad pattern, a source that
@@ -177,12 +178,40 @@ func runEngine(cmd *cobra.Command, rf *runFlags, f *config.File, bc *buildCtx, w
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// A run that keeps state under a run id is supervisable: it records how
+	// it was started (for `resume`) and answers on a local control socket
+	// (for `poke` and `ps`). A run with no run id is anonymous and runs
+	// exactly as before. Supervision failing to come up is reported but
+	// never stops the wait: the wait is the job, the socket is a luxury.
+	var endSupervision func()
+	if runID != "" {
+		end, err := superviseRun(ctx, runID, &opts)
+		if err != nil {
+			_ = enc.Encode(event.Log(nowUTC(), fmt.Sprintf("supervision disabled: %v", err)))
+		} else {
+			endSupervision = end
+		}
+	}
+
 	res, runErr := engine.Run(ctx, opts)
 
+	if endSupervision != nil {
+		endSupervision()
+	}
+
 	// A run that keeps no resumable state and ended cleanly has nothing
-	// left to resume, so its state file is not worth keeping.
+	// left to resume, so its state file is not worth keeping. The engine
+	// removes the state file itself on a non-resumable timeout; in both
+	// cases the run record goes with it.
 	if st != nil && !rf.resumable && res.ExitCode == engine.ExitMatched {
 		_ = st.Remove()
+	}
+	if runID != "" {
+		switch {
+		case res.ExitCode == engine.ExitTimeout,
+			res.ExitCode == engine.ExitMatched && !rf.resumable:
+			_ = control.RemoveRunFile(stateDirOf(st), runID)
+		}
 	}
 
 	if res.ExitCode == engine.ExitMatched && runErr == nil {

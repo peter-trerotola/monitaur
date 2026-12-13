@@ -364,15 +364,15 @@ func openState(rf *runFlags) (*state.Store, string, error) {
 // engineOptions assembles the run from a validated document and the shared
 // flags. watchForever selects `watch` semantics: no match count can satisfy
 // the run, so it ends only on a signal or a timeout.
-func engineOptions(f *config.File, rf *runFlags, bc *buildCtx, enc *event.Encoder, watchForever bool) (engine.Options, *state.Store, error) {
+func engineOptions(f *config.File, rf *runFlags, bc *buildCtx, enc *event.Encoder, watchForever bool) (engine.Options, *state.Store, string, error) {
 	conds, err := buildConditions(f, bc)
 	if err != nil {
-		return engine.Options{}, nil, err
+		return engine.Options{}, nil, "", err
 	}
 
-	st, _, err := openState(rf)
+	st, runID, err := openState(rf)
 	if err != nil {
-		return engine.Options{}, nil, err
+		return engine.Options{}, nil, "", err
 	}
 
 	count := rf.count
@@ -388,7 +388,7 @@ func engineOptions(f *config.File, rf *runFlags, bc *buildCtx, enc *event.Encode
 
 	mode := f.Defaults.Mode
 	if m, err := rf.mode(); err != nil {
-		return engine.Options{}, nil, err
+		return engine.Options{}, nil, "", err
 	} else if m != "" {
 		mode = m
 	}
@@ -411,7 +411,7 @@ func engineOptions(f *config.File, rf *runFlags, bc *buildCtx, enc *event.Encode
 		// The default is the whole body, which is what every earlier
 		// release carried; --payload narrows it.
 		IncludePayload: true,
-	}, st, nil
+	}, st, runID, nil
 }
 
 // maxCount is a match count no run can reach, used to express "stream

@@ -69,6 +69,10 @@ type Config struct {
 //
 // It satisfies [source.Source].
 type Source struct {
+	// Kicker lets an operator trigger an immediate run; see
+	// [source.Poker].
+	source.Kicker
+
 	cfg    Config
 	clk    clock.Clock
 	argv   []string
@@ -125,6 +129,16 @@ func (s *Source) Run(ctx context.Context, out chan<- source.Observation) error {
 	done := make(chan runResult, 1)
 	running := false
 	skipped := 0
+	// start launches one run, unless one is already going — a tick that
+	// lands mid-run is skipped, and so is a poke.
+	start := func() {
+		if running {
+			skipped++
+			return
+		}
+		running = true
+		go func() { done <- s.runOnce(ctx) }()
+	}
 	// The first tick fires immediately; later ones are one interval apart.
 	tick := s.clk.After(0)
 
@@ -140,12 +154,13 @@ func (s *Source) Run(ctx context.Context, out chan<- source.Observation) error {
 
 		case <-tick:
 			tick = s.clk.After(s.cfg.Interval)
-			if running {
-				skipped++
-				continue
-			}
-			running = true
-			go func() { done <- s.runOnce(ctx) }()
+			start()
+
+		case <-s.Kicked():
+			// An operator poked --check: run now, and restart the
+			// cadence from here.
+			tick = s.clk.After(s.cfg.Interval)
+			start()
 
 		case res := <-done:
 			running = false

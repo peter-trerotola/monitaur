@@ -123,6 +123,12 @@ type Options struct {
 	// Window is the span both vigilance primitives measure over. It is
 	// meaningless, and refused, without one of them.
 	Window time.Duration
+	// Control receives supervision commands bridged from the run's local
+	// control socket: an immediate poll, a graceful stop, a cursor reset,
+	// a synthetic injection, a status question. Nil means the run is not
+	// supervised. It is the only instruction path into a running engine;
+	// nothing an observation carries can ever reach it.
+	Control <-chan ControlRequest
 	// Clock supplies time. Nil means the wall clock.
 	Clock clock.Clock
 	// Encoder writes events. Nil discards them.
@@ -293,6 +299,9 @@ type runner struct {
 	fires   int
 	seq     int
 
+	// startedAt is when the run loop opened, reported on a status poke.
+	startedAt time.Time
+
 	// deadline is when the run's --timeout expires, zero when it has none.
 	// It is kept so that a keepalive coming due at the same instant as the
 	// timeout does not race it.
@@ -335,6 +344,7 @@ func (r *runner) run(ctx context.Context) (Result, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	r.startedAt = r.clk.Now()
 	open := event.New(event.KindOpen, r.clk.Now())
 	open.Condition = r.conditionList()
 	if err := r.emit(open); err != nil {
@@ -419,6 +429,18 @@ func (r *runner) run(ctx context.Context) (Result, error) {
 				}, nil
 			}
 			absenceCh = next
+
+		case req := <-r.opts.Control:
+			if stop := r.handleControl(req); stop {
+				// A poked stop is a graceful one: state is kept
+				// whatever --resumable said, because somebody
+				// stopping a run by hand intends to pick it up.
+				return Result{
+					ExitCode: ExitResumableTimeout,
+					Reason:   "stopped by poke (state kept, resumable)",
+					Matches:  r.matches,
+				}, nil
+			}
 
 		case err := <-errCh:
 			// Only fatal errors reach the main loop; retryable ones

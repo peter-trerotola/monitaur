@@ -15,6 +15,32 @@ one.
 
 ## [Unreleased]
 
+**The supervision release.** A wait that keeps state under a run id can now be
+steered from another terminal — no daemon, no restart.
+
+### Added
+
+- `monitaurus poke <run-id>` — control a live wait over a private unix socket
+  in the state directory (0600, ownership-checked): `--check` triggers an
+  immediate poll on every polling source; `--stop` ends the run gracefully
+  with exit 75 and state kept; `--reset --yes` forgets the delivery cursor so
+  the next poll re-baselines; `--inject '<json>'` evaluates a synthetic
+  payload against the run's matchers and, on a match, emits it marked
+  `"synthetic":true` — no sequence number, no cursor advancement, no
+  recurrence count, and it never satisfies the run. The socket is the only
+  control path: payloads are data and can never poke a run.
+- `monitaurus ps` — list supervised waits (live and resumable), as a table or
+  as NDJSON with `--json`.
+- `monitaurus resume <run-id>` and `resume --all [--dry-run]` — re-arm a
+  stopped wait from the invocation recorded at startup (0600 in the state
+  directory). A record that is not the caller's private file, or whose argv
+  carries a literal secret rather than a reference, is refused by name.
+- The event envelope gains the additive `synthetic` field; everything else on
+  the wire is unchanged.
+- Cookbook: supervision recipes executed by tests, plus launchd and systemd
+  user-unit recipes for re-arming every wait on boot (recipes, not shipped
+  units).
+
 ## [2.2.1]
 
 **The field-report release.** Every change here comes from one production

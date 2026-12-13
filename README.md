@@ -139,6 +139,9 @@ monitaurus watch <source> [flags]   # report every match until stopped
 monitaurus wait -c run.yaml --any   # the same, from a config file
 monitaurus match --jq '.ok'         # try a matcher set on a sample, right now
 monitaurus check -c run.yaml        # validate a config file, run nothing
+monitaurus poke <run-id> --check    # control a live wait from another terminal
+monitaurus ps                       # list live and resumable waits
+monitaurus resume <run-id>          # re-arm a stopped wait from its record
 monitaurus sources                  # the compiled-in sources, as JSON
 monitaurus skill                    # print the agent guide; `install` writes it
 monitaurus hook pretooluse          # answer an agent hook on stdin
@@ -149,6 +152,43 @@ monitaurus serve                    # MCP over stdio
 `wait` would answer, against a payload you already have, so a wrong `--jq`
 costs a second instead of a whole `--timeout`. The matcher flags are the same
 ones `wait` takes, so a filter proved there pastes into the wait unchanged.
+
+## Supervision: poke, ps, resume
+
+A wait started with `--run-id` (or `--resumable`, which implies one) is
+*supervised*: it records its exact invocation in the state directory and
+listens on a private unix socket beside its state file. Three commands speak
+to that record — there is **no daemon**; each run supervises itself and the
+commands below are ordinary one-shot processes.
+
+```sh
+monitaurus poke deploy --check          # poll NOW, skip the rest of the interval
+monitaurus poke deploy --stop           # graceful stop: exit 75, state kept
+monitaurus poke deploy --reset --yes    # forget the delivery cursor (destructive)
+monitaurus poke deploy --inject '{"state":"done"}'  # synthetic event for testing
+monitaurus ps                           # live and resumable waits, as a table
+monitaurus ps --json                    # the same, one NDJSON object per run
+monitaurus resume deploy                # re-arm from the recorded argv
+monitaurus resume --all                 # re-arm everything (what a boot unit runs)
+monitaurus resume --all --dry-run       # show what would be re-armed
+```
+
+An injected event travels the normal matcher path but is marked
+`"synthetic":true` on the wire, takes no sequence number, advances no cursor,
+feeds no recurrence count and never satisfies the run — it exists to test the
+filter and whatever consumes the stream, not to fake an outcome.
+
+The socket is the **only** control path, and it is reachable only by your own
+user (0600, ownership-checked before a byte is spoken). Payloads are data,
+never instructions: nothing a source observes — no webhook body, no chat
+message, no HTTP response — can poke, stop, reset or inject into a run.
+
+`resume` executes a recorded command line, so it refuses any record that is
+not your private 0600 file or whose argv carries a **literal** secret; by-
+reference credentials (`env:`, `file:`, `cmd:`, `keychain:`, `keyring:`,
+`stdin:`) are exactly why references exist. Recipes for re-arming every wait
+at login with a launchd agent or a systemd user unit live in
+[docs/cookbook.md](docs/cookbook.md) — recipes, not shipped units.
 
 ## Use with Claude Code
 
@@ -309,7 +349,7 @@ instruction.
 | 1 | Runtime error — a stream monitaurus could not write to, not your config |
 | 2 | Usage or configuration error. Nothing was observed |
 | 3 | A source reported an unrecoverable failure: rejected credentials, a target that cannot exist |
-| 75 | Timed out in `--resumable` mode; run state was kept on disk and can be resumed |
+| 75 | Timed out in `--resumable` mode, or stopped gracefully by `poke --stop`; run state was kept on disk and `monitaurus resume` picks it back up |
 | 124 | Timed out; no state was kept (matches `timeout(1)`) |
 
 ## The event envelope

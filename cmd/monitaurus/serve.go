@@ -73,7 +73,7 @@ func serveRunner() mcp.RunFunc {
 			secrets: secret.NewStore(strings.NewReader("")),
 		}
 
-		opts, st, err := engineOptions(f, &runFlags{}, bc, enc, false)
+		opts, st, _, err := engineOptions(f, &runFlags{}, bc, enc, false)
 		if err != nil {
 			return engine.Result{ExitCode: exitUsage, Reason: err.Error()}, err
 		}

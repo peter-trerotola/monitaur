@@ -288,6 +288,27 @@ var fixtures = map[string]fixture{
 		wantNDJSON: true,
 		wantMatch:  true,
 	},
+	// The supervision recipes drive a real wait from a second process: the
+	// fence backgrounds the wait, finds it with `ps --json`, pokes it over
+	// its control socket, and (for stop/resume) re-arms it from its record.
+	"supervise-check": {
+		setup:      healthyAfter(2, "http://127.0.0.1:38491/healthz"),
+		wantNDJSON: true,
+		wantMatch:  true,
+	},
+	"supervise-stop-resume": {
+		wantNDJSON: true,
+		wantMatch:  true,
+	},
+	// The injected event must be on the wire, marked, and must not satisfy
+	// the wait: the recipe has to stop the run itself, so the whole fence
+	// exits 75.
+	"supervise-inject": {
+		wantExit:   75,
+		wantNDJSON: true,
+		wantMatch:  true,
+		wantStdout: `"synthetic":true`,
+	},
 	"kafka-tail": {
 		setup:      fakeKafka,
 		wantNDJSON: true,
@@ -334,6 +355,32 @@ func freePortFor(documented string) func(*testing.T, string) map[string]string {
 			t.Fatalf("release the reserved port: %v", err)
 		}
 		return map[string]string{documented: addr}
+	}
+}
+
+// healthyAfter serves `{"status":"starting"}` until the nth call and
+// `{"status":"healthy"}` from then on, substituted for the documented URL. It
+// is what makes the poke --check recipe provable: with a ten-minute interval,
+// only an immediate poll can see the recovery inside the test's budget.
+func healthyAfter(n int, documented string) func(*testing.T, string) map[string]string {
+	return func(t *testing.T, _ string) map[string]string {
+		t.Helper()
+		var mu sync.Mutex
+		calls := 0
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			mu.Lock()
+			calls++
+			ready := calls >= n
+			mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			if !ready {
+				_, _ = w.Write([]byte(`{"status":"starting"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"status":"healthy"}`))
+		}))
+		t.Cleanup(srv.Close)
+		return map[string]string{documented: srv.URL + "/healthz"}
 	}
 }
 
@@ -963,6 +1010,7 @@ func knownFlags(t *testing.T) map[string]bool {
 		{"hook"}, {"hook", "stop"}, {"hook", "pretooluse"},
 		{"hook", "register"}, {"hook", "ack"}, {"hook", "list"},
 		{"wait"}, {"watch"}, {"match"},
+		{"poke"}, {"ps"}, {"resume"},
 		{"skill"}, {"skill", "install"},
 	}
 	for _, src := range sourceNames(t) {

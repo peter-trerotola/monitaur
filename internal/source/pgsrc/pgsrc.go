@@ -94,6 +94,10 @@ type Config struct {
 
 // Source observes one database. It satisfies [source.Source].
 type Source struct {
+	// Kicker lets an operator trigger an immediate poll; see
+	// [source.Poker]. A LISTEN-mode run is push-driven and ignores it.
+	source.Kicker
+
 	cfg      Config
 	clk      clock.Clock
 	channels []string
@@ -326,6 +330,9 @@ func (s *Source) poll(ctx context.Context, out chan<- source.Observation) error 
 		case <-ctx.Done():
 			return nil
 		case <-tick:
+		case <-s.Kicked():
+			// An operator poked --check: poll now, and restart the
+			// cadence from here.
 		}
 		tick = s.clk.After(s.cfg.Interval)
 

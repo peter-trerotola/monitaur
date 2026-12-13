@@ -81,6 +81,11 @@ type Config struct {
 
 // Source observes one path or glob. It satisfies [source.Source].
 type Source struct {
+	// Kicker lets an operator trigger an immediate scan; see
+	// [source.Poker]. Both modes honour it: the poll loop scans now, and
+	// the watcher scans without waiting for a filesystem event.
+	source.Kicker
+
 	cfg      Config
 	clk      clock.Clock
 	interval time.Duration
@@ -250,6 +255,12 @@ func (s *Source) runWatch(ctx context.Context, out chan<- source.Observation) er
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-s.Kicked():
+			// An operator poked --check: scan now rather than
+			// waiting for the next filesystem event.
+			if err := s.scan(ctx, out); err != nil {
+				return err
+			}
 		case ev, ok := <-w.Events:
 			if !ok {
 				return errors.New("filesrc: watcher event channel closed")
@@ -330,9 +341,11 @@ func (s *Source) runPoll(ctx context.Context, out chan<- source.Observation) err
 		case <-ctx.Done():
 			return nil
 		case <-s.clk.After(s.interval):
-			if err := s.scan(ctx, out); err != nil {
-				return err
-			}
+		case <-s.Kicked():
+			// An operator poked --check: scan now.
+		}
+		if err := s.scan(ctx, out); err != nil {
+			return err
 		}
 	}
 }

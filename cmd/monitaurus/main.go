@@ -8,6 +8,9 @@
 //	monitaurus wait|watch -c <file>                 the same, from a document
 //	monitaurus match [flags] < sample               try a matcher set on a sample
 //	monitaurus check -c <file>                      validate a document
+//	monitaurus poke <run-id> [flags]                control a live wait over its socket
+//	monitaurus ps                                   list live and resumable waits
+//	monitaurus resume <run-id>|--all                re-arm a wait from its record
 //	monitaurus sources                              list the compiled-in sources
 //	monitaurus hook <stop|pretooluse>               answer an agent hook on stdin
 //	monitaurus hook <register|ack|list>             manage the outstanding waits

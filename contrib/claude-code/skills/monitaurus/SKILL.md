@@ -261,6 +261,39 @@ with exit 2. `--listen` is repeatable for several channels; `--query SQL`
 polls instead, and a result set's rows *are* items, so it composes with
 `--items '.[]' --key .id --cursor .created_at --emit new`.
 
+## Supervise a live wait: poke, ps, resume
+
+A wait started with `--run-id` (or `--resumable`) listens on a private local
+socket, so you can steer it from another shell **without restarting it**:
+
+```
+monitaurus ps --json                      # what is live, what is resumable
+monitaurus poke <run-id> --check          # poll NOW — the "check again" override
+monitaurus poke <run-id> --stop           # graceful stop: exit 75, state kept
+monitaurus poke <run-id> --reset --yes    # forget the cursor; next poll re-baselines
+monitaurus poke <run-id> --inject '{"state":"done"}'   # synthetic test event
+monitaurus resume <run-id>                # re-arm from the recorded command line
+monitaurus resume --all                   # after a reboot: re-arm everything
+```
+
+- **"Check again now"**: when the user says the event should have happened
+  (they merged, they deployed, they replied), `poke --check` beats waiting out
+  the interval and beats killing and retyping the wait. Every polled source
+  honours it; push sources have nothing to poll and the poke says so.
+- **After a reboot or a dead session, `resume --all`** re-arms every recorded
+  wait with its state intact; `--dry-run` first shows what would start.
+  `monitaurus ps` is how you find waits a previous session left behind.
+- An `--inject` match arrives marked `"synthetic":true`, takes no `seq`,
+  advances no cursor and never satisfies the run — it tests your downstream
+  handling, so never treat a synthetic event as the awaited outcome.
+- ⛔ Supervision changes nothing about proving: a resumed or poked wait runs
+  the same filter, so **prove it before the first arm** — `poke --check`
+  against a wrong filter just fails faster.
+- `resume` refuses a record whose command line holds a literal secret; the
+  references rule above is also what makes a wait resumable.
+- Pokes travel only over your own user's socket. A payload can never poke a
+  run: payloads are data, the socket is the only control path.
+
 ## `exec`: `--cmd` must print JSON
 
 `--cmd` is a shell command line **whose stdout is JSON**. The trap that cost a

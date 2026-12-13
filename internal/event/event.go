@@ -84,6 +84,12 @@ type Event struct {
 	// set when the condition declares a cursor expression. A consumer can
 	// read the newest value it processed from here.
 	Cursor string `json:"cursor,omitempty"`
+	// Synthetic reports that this event was injected through the local
+	// control socket (`monitaurus poke --inject`) rather than observed in
+	// the outside world. A synthetic match never advances a delivery
+	// cursor, never counts towards recurrence, and never satisfies a run:
+	// it exists to test the filters and pipelines downstream of a wait.
+	Synthetic bool `json:"synthetic,omitempty"`
 	// Untrusted reports that this event's payload and extracted values
 	// were authored by somebody other than the operator: a Slack message,
 	// a webhook body, a NOTIFY payload, an HTTP response. It is a standing

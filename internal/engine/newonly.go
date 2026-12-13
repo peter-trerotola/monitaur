@@ -487,6 +487,20 @@ func (t *tracker) advance(it item) error {
 	return t.persist()
 }
 
+// reset forgets the condition's position entirely: the baseline, the boundary
+// keys and the recurrence counts. The next poll re-baselines, exactly as a
+// fresh run id would. It is deliberately destructive, which is why the CLI
+// demands explicit confirmation before a poke can reach it.
+func (t *tracker) reset() error {
+	t.cur = state.Cursor{}
+	t.keys = map[string]struct{}{}
+	t.warned = false
+	if t.rec != nil {
+		t.rec = newRecurrence(t.cfg.FingerprintCap, nil)
+	}
+	return t.persist()
+}
+
 // persist writes the position to the state store, when there is one. A run
 // without --run-id keeps it in memory for the life of the process, which is
 // enough for a watch that is never restarted and is documented as the limit it

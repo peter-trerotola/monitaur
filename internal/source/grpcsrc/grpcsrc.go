@@ -127,6 +127,10 @@ type Config struct {
 
 // Source observes one gRPC method. It satisfies [source.Source].
 type Source struct {
+	// Kicker lets an operator trigger an immediate poll; see
+	// [source.Poker]. A streaming-mode run has no interval and ignores it.
+	source.Kicker
+
 	cfg     Config
 	clk     clock.Clock
 	service string
@@ -311,16 +315,19 @@ func (s *Source) runPoll(ctx context.Context, conn *grpc.ClientConn, md protoref
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-tick:
-			tick = s.clk.After(s.cfg.Interval)
-			obs, err := s.pollOnce(ctx, conn, md)
-			if err != nil {
-				return err
-			}
-			select {
-			case out <- *obs:
-			case <-ctx.Done():
-				return ctx.Err()
-			}
+		case <-s.Kicked():
+			// An operator poked --check: poll now, and restart the
+			// cadence from here.
+		}
+		tick = s.clk.After(s.cfg.Interval)
+		obs, err := s.pollOnce(ctx, conn, md)
+		if err != nil {
+			return err
+		}
+		select {
+		case out <- *obs:
+		case <-ctx.Done():
+			return ctx.Err()
 		}
 	}
 }

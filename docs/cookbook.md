@@ -30,6 +30,8 @@ Jump to: [Filter dry-run](#prove-a-filter-before-you-wait) ·
 [**Postgres NOTIFY**](#wait-on-a-postgresql-notify) ·
 [**Dead man's switch**](#alert-when-something-stops-happening) ·
 [**Rate alert**](#alert-when-something-happens-too-often) ·
+[**Supervision**](#supervise-a-running-wait-poke-ps-resume) ·
+[Auto-resume on boot](#re-arm-every-wait-on-boot) ·
 [Kafka](#tail-a-kafka-topic) ·
 [Temporal](#wait-for-a-temporal-workflow) ·
 [Snowflake](#wait-on-snowflake) ·
@@ -1379,6 +1381,184 @@ is total matches: `--fingerprint` still annotates `seen_count` but changes no
 arithmetic, so "five of anything" and "five of the same thing" are different
 questions and `--min-count` answers the first. With `--emit new` only new items
 feed the window, which is what makes "twenty new rows a minute" expressible.
+
+## Supervise a running wait: poke, ps, resume
+
+**Needs credentials:** no.
+
+A wait started with `--run-id` (or `--resumable`, which generates one) is
+supervised: it records its exact invocation beside its state file and listens
+on a private unix socket in the state directory. There is **no daemon** — each
+run supervises itself, and `poke`, `ps` and `resume` are one-shot commands
+that speak to that record.
+
+The socket is the **only** control path, and it belongs to your user alone
+(0600, ownership-checked before a byte is spoken). Payloads are data, never
+instructions: nothing a source observes — a webhook body, a chat message, an
+HTTP response — can poke, stop, reset or inject into a run. See
+[security.md](security.md).
+
+### Check again, right now
+
+A long `--interval` is the polite cadence; "I just merged the fix, look again
+*now*" is `poke --check`. The run polls immediately and the cadence restarts
+from there — no restart, no lost state:
+
+<!-- test: supervise-check -->
+```sh
+monitaurus wait http --url http://127.0.0.1:38491/healthz \
+  --jq '.status == "healthy"' \
+  --interval 10m --timeout 30s \
+  --run-id health-demo --resumable &
+
+until monitaurus ps --json | grep -q '"live":true'; do sleep 0.2; done
+monitaurus poke health-demo --check
+wait $!
+```
+
+```json
+{"event":"open","ts":"2026-12-13T05:14:29.697Z","condition":"default"}
+{"event":"poke","ts":"2026-12-13T05:14:30.396Z","run_id":"health-demo","op":"check","ok":true,"message":"immediate poll triggered on 1 condition(s)","data":{"polled":1}}
+{"event":"match","ts":"2026-12-13T05:14:30.403Z","seq":1,"condition":"default","source":"http","matched":{"default":"true"},"untrusted":true,"payload":{"status":"healthy"}}
+{"event":"done","ts":"2026-12-13T05:14:30.409Z","exit_code":0,"reason":"matched"}
+```
+
+**Executed by tests** against a fake that answers `starting` on the first poll
+and `healthy` from the second — with a ten-minute interval, only the poke can
+make the run see the recovery inside the test's budget. That is the point.
+
+Every poll-driven source honours `--check`: `http`, `exec`, `mcp`, `github`,
+`grpc` (poll mode), `pg --query`, and `file` (which scans immediately in both
+modes). A purely push-driven run — `webhook`, `ws`, `sse`, `pg --listen` — has
+nothing to poll early, and the poke says so instead of pretending.
+
+### Stop gracefully, resume later
+
+`poke --stop` ends a run the way a resumable timeout does: exit **75**, state
+kept, nothing lost. `ps` then shows it as `resumable`, and `resume` re-runs
+the *recorded* invocation — same run id, same cursor, same unacknowledged
+events — so the wait picks up exactly where it stopped:
+
+<!-- test: supervise-stop-resume -->
+```sh
+echo "boot ok" > ./app.log
+
+monitaurus wait file --path ./app.log --from-start --regex READY \
+  --run-id boot-demo --resumable --timeout 30s &
+
+until monitaurus ps --json | grep -q '"live":true'; do sleep 0.2; done
+monitaurus ps --json
+monitaurus poke boot-demo --stop
+wait $!   # 75: stopped by poke, state kept
+
+echo "READY" >> ./app.log
+monitaurus resume boot-demo
+```
+
+**Executed by tests**, end to end: the stop really exits 75, and the resumed
+run — re-armed from the record, not retyped — sees the line that arrived while
+nothing was running and exits 0.
+
+`resume --dry-run` prints the recorded argv (one `"event":"resume"` line) and
+runs nothing. `resume` refuses, loudly and by name, a record that is not your
+private 0600 file or whose command line carries a **literal** secret — a
+by-reference credential (`env:NAME`, `cmd:…`, `file:…`, `keychain:…`,
+`keyring:…`, `stdin:`) resumes fine, which is one more reason references are
+the rule. A destructive cursor reset works the same guarded way:
+
+<!-- test: supervise-reset syntax -->
+```sh
+monitaurus poke chat-C0123ABCD --reset --yes
+```
+
+Without `--yes` it refuses: forgetting the cursor means the next poll
+re-baselines, and whatever arrived in between is never reported.
+
+### Inject a synthetic event
+
+Testing the *downstream* of a wait — the jq filter, the pipeline parsing the
+stream, the agent branching on the match — used to mean waiting for the real
+event. `poke --inject` hands the run a payload of your choosing; it travels
+the normal matcher path and, if matched, is emitted marked `"synthetic":true`:
+
+<!-- test: supervise-inject -->
+```sh
+: > ./app.log
+
+monitaurus wait file --path ./app.log --regex 'DEPLOY OK' \
+  --run-id inject-demo --resumable --timeout 30s &
+
+until monitaurus ps --json | grep -q '"live":true'; do sleep 0.2; done
+monitaurus poke inject-demo --inject '{"msg":"DEPLOY OK"}'
+monitaurus poke inject-demo --stop
+wait $!
+```
+
+**Executed by tests.** The synthetic match is deliberately inert everywhere
+else: no sequence number, no cursor advancement, no recurrence count, no
+dedupe record, and it never satisfies the run — the wait above is still
+waiting after the injection, which is why the recipe stops it. A consumer that
+must not act on rehearsals branches on the `synthetic` field.
+
+## Re-arm every wait on boot
+
+**Needs credentials:** whatever the recorded waits reference.
+
+`resume --all` re-arms every resumable run in the state directory and runs
+them to completion, which is exactly the shape a login unit wants. These are
+recipes to adapt, not shipped units — monitaurus deliberately has no daemon.
+
+<!-- test: supervise-resume-all syntax -->
+```sh
+monitaurus resume --all --dry-run
+```
+
+A **systemd user unit** (`~/.config/systemd/user/monitaurus-resume.service`,
+then `systemctl --user enable monitaurus-resume`; add `loginctl
+enable-linger $USER` if the waits should outlive your session):
+
+```ini
+[Unit]
+Description=Re-arm monitaurus waits recorded before shutdown
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/monitaurus resume --all
+# resume --all exits 0 only when every re-armed wait matched; a wait that
+# timed out resumable again (75) is normal and must not flap the unit.
+SuccessExitStatus=75 124
+Restart=no
+
+[Install]
+WantedBy=default.target
+```
+
+A **launchd agent** (`~/Library/LaunchAgents/dev.monitaurus.resume.plist`,
+then `launchctl load ~/Library/LaunchAgents/dev.monitaurus.resume.plist`):
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>dev.monitaurus.resume</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/monitaurus</string>
+    <string>resume</string>
+    <string>--all</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>/tmp/monitaurus-resume.ndjson</string>
+  <key>StandardErrorPath</key><string>/tmp/monitaurus-resume.err</string>
+</dict>
+</plist>
+```
+
+Both recipes inherit the rule above: a recorded wait whose credentials are
+references resumes cleanly at boot, because the reference is resolved again at
+start; a literal would have been refused at record-replay time anyway.
 
 ## Tail a Kafka topic
 

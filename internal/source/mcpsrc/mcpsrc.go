@@ -110,6 +110,10 @@ type Config struct {
 //
 // It satisfies [source.Source].
 type Source struct {
+	// Kicker lets an operator trigger an immediate poll; see
+	// [source.Poker].
+	source.Kicker
+
 	cfg  Config
 	clk  clock.Clock
 	argv []string
@@ -251,6 +255,10 @@ func (s *Source) Run(ctx context.Context, out chan<- source.Observation) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-tick:
+			tick = s.clk.After(s.cfg.Interval)
+		case <-s.Kicked():
+			// An operator poked --check: call now, and restart the
+			// cadence from here.
 			tick = s.clk.After(s.cfg.Interval)
 		}
 

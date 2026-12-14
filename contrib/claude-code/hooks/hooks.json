@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "montitaur hook stop",
+            "command": "monitaur hook stop",
             "timeout": 10
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "montitaur hook pretooluse",
+            "command": "monitaur hook pretooluse",
             "timeout": 10
           }
         ]

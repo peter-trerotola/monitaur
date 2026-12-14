@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/peter-trerotola/montitaur/internal/match"
+	"github.com/peter-trerotola/monitaur/internal/match"
 )
 
 func TestCompileProgramRejectsRubbish(t *testing.T) {

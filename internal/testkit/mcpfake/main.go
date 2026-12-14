@@ -8,7 +8,7 @@
 // so the command the documentation shows is the command the test runs.
 //
 // The script is a JSON [testkit.MCPScript] read from the file named by
-// -script, or from the MONTITAUR_MCP_STUB environment variable.
+// -script, or from the MONITAUR_MCP_STUB environment variable.
 package main
 
 import (
@@ -20,7 +20,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/peter-trerotola/montitaur/internal/testkit"
+	"github.com/peter-trerotola/monitaur/internal/testkit"
 )
 
 func main() {

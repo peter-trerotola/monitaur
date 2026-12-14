@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/peter-trerotola/montitaur/internal/hookio"
+	"github.com/peter-trerotola/monitaur/internal/hookio"
 )
 
 // now is a fixed instant, so a deadline in a table is unambiguous.
@@ -39,7 +39,7 @@ func TestDecideAt(t *testing.T) {
 			stop:      hookio.StopInput{HookEventName: hookio.EventStop, SessionID: "s1"},
 			waits:     []hookio.WaitRecord{wait("run-7", false, future)},
 			wantBlock: true,
-			wantIn:    []string{"run-7", "montitaur hook ack --run-id run-7", "10m0s"},
+			wantIn:    []string{"run-7", "monitaur hook ack --run-id run-7", "10m0s"},
 		},
 		{
 			name:      "unacked wait with no deadline blocks",
@@ -234,7 +234,7 @@ func TestBashCommand(t *testing.T) {
 }
 
 func TestDenyEncodesTheProtocolShape(t *testing.T) {
-	raw, err := json.Marshal(hookio.Deny("use montitaur wait"))
+	raw, err := json.Marshal(hookio.Deny("use monitaur wait"))
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
@@ -250,7 +250,7 @@ func TestDenyEncodesTheProtocolShape(t *testing.T) {
 	}
 	h := back.HookSpecificOutput
 	if h.HookEventName != "PreToolUse" || h.PermissionDecision != "deny" ||
-		h.PermissionDecisionReason != "use montitaur wait" {
+		h.PermissionDecisionReason != "use monitaur wait" {
 		t.Errorf("encoded to %s, want the PreToolUse deny shape", raw)
 	}
 	if !hookio.Deny("x").Denied() {

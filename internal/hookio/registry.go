@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/peter-trerotola/montitaur/internal/event/state"
+	"github.com/peter-trerotola/monitaur/internal/event/state"
 )
 
 // RegistryVersion is the wait-registry schema version, written to every file
@@ -21,7 +21,7 @@ const RegistryVersion = 1
 // Stop hook blocks while any record is still [WaitRecord.Outstanding].
 type WaitRecord struct {
 	// RunID identifies the wait, and matches the --run-id of the
-	// `montitaur wait` invocation it describes.
+	// `monitaur wait` invocation it describes.
 	RunID string `json:"run_id"`
 	// Note summarises the condition in one line, for the block reason.
 	Note string `json:"note,omitempty"`
@@ -57,7 +57,7 @@ type registry struct {
 }
 
 // DefaultDir returns the directory the wait registry lives in:
-// $XDG_STATE_HOME/montitaur/hooks, next to the run-state files.
+// $XDG_STATE_HOME/monitaur/hooks, next to the run-state files.
 func DefaultDir() (string, error) {
 	base, err := state.DefaultDir()
 	if err != nil {

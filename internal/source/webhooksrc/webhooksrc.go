@@ -1,5 +1,5 @@
 // Package webhooksrc opens an HTTP listener and turns every POST it accepts
-// into a [source.Observation]. It is montitaur's second push source: nothing
+// into a [source.Observation]. It is monitaur's second push source: nothing
 // here polls, and the far end decides when something happened.
 //
 // # Why a listener is a source
@@ -59,8 +59,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/peter-trerotola/montitaur/internal/clock"
-	"github.com/peter-trerotola/montitaur/internal/source"
+	"github.com/peter-trerotola/monitaur/internal/clock"
+	"github.com/peter-trerotola/monitaur/internal/source"
 )
 
 // SourceKind is the value every observation carries in [source.Observation.Source].

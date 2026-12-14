@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/peter-trerotola/montitaur/internal/config"
-	"github.com/peter-trerotola/montitaur/internal/event"
+	"github.com/peter-trerotola/monitaur/internal/config"
+	"github.com/peter-trerotola/monitaur/internal/event"
 )
 
 // Tool names, which are part of the server's contract with an agent.
@@ -47,7 +47,7 @@ func toolsList() map[string]any {
 			Name: ToolWatchStart,
 			Description: "Start waiting for something to happen and return immediately with a watch id. " +
 				"The config argument is either one inline condition object (source plus its target and " +
-				"matchers, as in a montitaur configuration file) or a whole configuration document with " +
+				"matchers, as in a monitaur configuration file) or a whole configuration document with " +
 				"a top-level \"conditions\" map. A JSON string is accepted as the raw document body.",
 			InputSchema: object(map[string]any{
 				"config": map[string]any{

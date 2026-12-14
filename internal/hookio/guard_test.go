@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/peter-trerotola/montitaur/internal/hookio"
+	"github.com/peter-trerotola/monitaur/internal/hookio"
 )
 
 func TestGuardBashDeniesPollingLoops(t *testing.T) {
@@ -28,7 +28,7 @@ func TestGuardBashDeniesPollingLoops(t *testing.T) {
 			if !deny {
 				t.Fatalf("GuardBash(%q) allowed, want a deny", tc.cmd)
 			}
-			for _, want := range []string{"montitaur wait", "montitaur wait http --url"} {
+			for _, want := range []string{"monitaur wait", "monitaur wait http --url"} {
 				if !strings.Contains(reason, want) {
 					t.Errorf("reason %q does not contain %q", reason, want)
 				}
@@ -38,8 +38,8 @@ func TestGuardBashDeniesPollingLoops(t *testing.T) {
 			}
 			// A refusal is the moment the agent is most willing to read
 			// the guide, so every deny has to point at it.
-			if !strings.Contains(reason, "montitaur skill") {
-				t.Errorf("reason %q does not point at `montitaur skill`", reason)
+			if !strings.Contains(reason, "monitaur skill") {
+				t.Errorf("reason %q does not point at `monitaur skill`", reason)
 			}
 		})
 	}
@@ -55,8 +55,8 @@ func TestGuardBashAllowsEverythingElse(t *testing.T) {
 		{"a sleep before one command", "sleep 2 && curl -s http://localhost:8080/"},
 		{"a test run", "go test ./..."},
 		{"a build", "go build ./... && go vet ./..."},
-		{"montitaur itself", "montitaur wait http --url http://x --status 200 --timeout 5m"},
-		{"a montitaur wait in the background", "montitaur wait exec --cmd 'gh pr checks' --regex pass &"},
+		{"monitaur itself", "monitaur wait http --url http://x --status 200 --timeout 5m"},
+		{"a monitaur wait in the background", "monitaur wait exec --cmd 'gh pr checks' --regex pass &"},
 		{"a loop that does not sleep", "while read -r line; do echo \"$line\"; done < f"},
 		{"a for loop over files", "for f in *.go; do gofmt -l \"$f\"; done"},
 		{"a path that merely contains the word", "mv report.txt /var/log/sleepless/"},

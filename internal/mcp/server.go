@@ -9,9 +9,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/peter-trerotola/montitaur/internal/config"
-	"github.com/peter-trerotola/montitaur/internal/engine"
-	"github.com/peter-trerotola/montitaur/internal/event"
+	"github.com/peter-trerotola/monitaur/internal/config"
+	"github.com/peter-trerotola/monitaur/internal/engine"
+	"github.com/peter-trerotola/monitaur/internal/event"
 )
 
 // ProtocolVersion is the MCP revision this server implements and reports from
@@ -19,11 +19,11 @@ import (
 const ProtocolVersion = "2025-06-18"
 
 // ServerName is the implementation name reported from initialize.
-const ServerName = "montitaur"
+const ServerName = "monitaur"
 
 // RunFunc carries out one run described by f, writing its events through enc,
 // and returns how it ended. It is supplied by the command layer, which builds
-// the run the same way `montitaur wait` does: resolve credentials, register
+// the run the same way `monitaur wait` does: resolve credentials, register
 // them with the encoder's redactor, compile matchers, construct sources.
 //
 // The returned error accompanies a non-zero exit code. A run cancelled through

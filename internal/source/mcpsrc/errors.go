@@ -11,7 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/peter-trerotola/montitaur/internal/source"
+	"github.com/peter-trerotola/monitaur/internal/source"
 )
 
 // kind is how an MCP failure should be treated.

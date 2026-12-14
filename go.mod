@@ -1,4 +1,4 @@
-module github.com/peter-trerotola/montitaur
+module github.com/peter-trerotola/monitaur
 
 go 1.25.4
 

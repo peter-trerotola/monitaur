@@ -3,7 +3,7 @@ package source_test
 import (
 	"testing"
 
-	"github.com/peter-trerotola/montitaur/internal/source"
+	"github.com/peter-trerotola/monitaur/internal/source"
 )
 
 // TestUntrustedClassifiesEverySourceKind is the security classification table.
@@ -29,9 +29,9 @@ func TestUntrustedClassifiesEverySourceKind(t *testing.T) {
 
 		// The two that are not marked. This is not a claim that they are
 		// safe — see the doc comment on Untrusted — it is a claim that
-		// montitaur cannot tell, because the operator chose the target.
-		{"file", false, "the operator chose the path; montitaur cannot say whose words the file holds"},
-		{"exec", false, "the operator wrote the command line; montitaur cannot say whose words it prints"},
+		// monitaur cannot tell, because the operator chose the target.
+		{"file", false, "the operator chose the path; monitaur cannot say whose words the file holds"},
+		{"exec", false, "the operator wrote the command line; monitaur cannot say whose words it prints"},
 
 		// The default for anything unrecognised is the cautious answer.
 		{"something-added-later", true, "an unclassified kind is treated as untrusted"},

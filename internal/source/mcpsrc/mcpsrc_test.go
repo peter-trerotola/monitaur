@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/peter-trerotola/montitaur/internal/source"
-	"github.com/peter-trerotola/montitaur/internal/source/mcpsrc"
-	"github.com/peter-trerotola/montitaur/internal/testkit"
+	"github.com/peter-trerotola/monitaur/internal/source"
+	"github.com/peter-trerotola/monitaur/internal/source/mcpsrc"
+	"github.com/peter-trerotola/monitaur/internal/testkit"
 )
 
 func TestMain(m *testing.M) {
@@ -271,11 +271,11 @@ func TestEnvReachesTheServer(t *testing.T) {
 }
 
 func TestEnvIsNotInheritedByAccident(t *testing.T) {
-	t.Setenv("MONTITAUR_TEST_LEAK", "do-not-forward")
+	t.Setenv("MONITAUR_TEST_LEAK", "do-not-forward")
 	cfg := stdioConfig(t, testkit.MCPScript{
 		Tools:      []string{"probe"},
 		Results:    []testkit.MCPResult{{Text: "ok"}},
-		RequireEnv: map[string]string{"MONTITAUR_TEST_LEAK": ""},
+		RequireEnv: map[string]string{"MONITAUR_TEST_LEAK": ""},
 	}, "probe")
 
 	if _, err := firstObservationErr(t, cfg); err != nil {
@@ -419,7 +419,7 @@ func TestAStdioServerThatDiesDuringTheHandshakeIsFatal(t *testing.T) {
 	// is missing a variable, both look like this from here: the process
 	// goes away before initialize completes. Retrying cannot help.
 	_, err := firstObservationErr(t, mcpsrc.Config{
-		ServerArgv: []string{"definitely-not-a-real-binary-montitaur-test"},
+		ServerArgv: []string{"definitely-not-a-real-binary-monitaur-test"},
 		Tool:       "probe",
 		Interval:   10 * time.Millisecond,
 	})

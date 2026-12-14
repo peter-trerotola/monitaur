@@ -1,10 +1,10 @@
 {
-  "name": "montitaur",
+  "name": "monitaur",
   "version": "1.0.0",
-  "description": "Wait for external events instead of polling for them. Blocks the agent from ending a turn while a montitaur wait is outstanding, and refuses hand-rolled Bash polling loops.",
+  "description": "Wait for external events instead of polling for them. Blocks the agent from ending a turn while a monitaur wait is outstanding, and refuses hand-rolled Bash polling loops.",
   "author": {
-    "name": "montitaur"
+    "name": "monitaur"
   },
-  "homepage": "https://github.com/peter-trerotola/montitaur",
+  "homepage": "https://github.com/peter-trerotola/monitaur",
   "keywords": ["wait", "polling", "ci", "deploy", "hooks"]
 }

@@ -16,7 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/peter-trerotola/montitaur/internal/source"
+	"github.com/peter-trerotola/monitaur/internal/source"
 )
 
 const testDSN = "postgres://alice:s3cret-pw@db.internal:6432/appdb"

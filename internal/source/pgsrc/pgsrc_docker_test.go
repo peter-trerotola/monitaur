@@ -27,7 +27,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/peter-trerotola/montitaur/internal/source"
+	"github.com/peter-trerotola/monitaur/internal/source"
 )
 
 // startPostgres brings up a throwaway PostgreSQL and returns a DSN for it.
@@ -55,7 +55,7 @@ func startPostgres(t *testing.T) string {
 	// container name or reuse each other's credentials.
 	suffix := randomToken(t)
 	password := "pw-" + randomToken(t)
-	name := "montitaur-pgsrc-" + suffix
+	name := "monitaur-pgsrc-" + suffix
 
 	// -P lets the kernel assign the host port instead of hard-coding 5432,
 	// because a developer machine very often already has a postgres (or an

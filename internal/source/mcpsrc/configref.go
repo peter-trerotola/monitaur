@@ -55,7 +55,7 @@ type serverEntry struct {
 // ~/.claude.json keeps a global `mcpServers` map and a per-project one under
 // `projects.<path>.mcpServers`; a project's .mcp.json and Cursor's
 // ~/.cursor/mcp.json carry the global map alone. Decoding is lax on purpose:
-// these are other tools' files, they carry many keys montitaur has no opinion
+// these are other tools' files, they carry many keys monitaur has no opinion
 // about, and a new key upstream must not break a wait.
 type configDoc struct {
 	MCPServers map[string]serverEntry `json:"mcpServers"`
@@ -185,7 +185,7 @@ func (e serverEntry) spec(path, name string) (ServerSpec, error) {
 	hasURL := strings.TrimSpace(e.URL) != ""
 	switch {
 	case hasCmd && hasURL:
-		return ServerSpec{}, fmt.Errorf("%s names both a command and a url; montitaur cannot tell which transport you meant", where)
+		return ServerSpec{}, fmt.Errorf("%s names both a command and a url; monitaur cannot tell which transport you meant", where)
 	case !hasCmd && !hasURL:
 		return ServerSpec{}, fmt.Errorf("%s names neither a command nor a url, so there is nothing to connect to", where)
 	}
@@ -201,7 +201,7 @@ func (e serverEntry) spec(path, name string) (ServerSpec, error) {
 		if t := strings.ToLower(strings.TrimSpace(e.Type)); t == "sse" {
 			return ServerSpec{}, fmt.Errorf(
 				"%s is an sse-transport server, which this version does not speak; "+
-					"montitaur speaks the streamable-http transport that replaced it", where)
+					"monitaur speaks the streamable-http transport that replaced it", where)
 		}
 		return ServerSpec{
 			Name:    name,
@@ -222,7 +222,7 @@ func (e serverEntry) spec(path, name string) (ServerSpec, error) {
 // connectors: OAuth-only, and so out of scope for this version.
 var remoteConnectorHosts = []string{"claude.ai", "anthropic.com"}
 
-// refuseRemoteConnector rejects an entry montitaur cannot authenticate to,
+// refuseRemoteConnector rejects an entry monitaur cannot authenticate to,
 // and says why in terms the reader can act on.
 func refuseRemoteConnector(where, endpoint string) error {
 	u, err := url.Parse(endpoint)
@@ -237,9 +237,9 @@ func refuseRemoteConnector(where, endpoint string) error {
 			continue
 		}
 		return fmt.Errorf(
-			"%s is a claude.ai remote connector (%s). montitaur cannot wait on it: "+
+			"%s is a claude.ai remote connector (%s). monitaur cannot wait on it: "+
 				"those endpoints authenticate with the interactive OAuth 2.1 flow, which this version does not implement, "+
-				"and the credential your agent holds for it is not a static token montitaur could be handed. "+
+				"and the credential your agent holds for it is not a static token monitaur could be handed. "+
 				"Wait on the underlying service instead — the same tools are usually available from a local server "+
 				"(--server-cmd) or from a self-hosted endpoint with a token (--url --token env:NAME)",
 			where, endpoint)

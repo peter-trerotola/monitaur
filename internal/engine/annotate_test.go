@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/peter-trerotola/montitaur/internal/engine"
-	"github.com/peter-trerotola/montitaur/internal/event"
-	"github.com/peter-trerotola/montitaur/internal/match"
+	"github.com/peter-trerotola/monitaur/internal/engine"
+	"github.com/peter-trerotola/monitaur/internal/event"
+	"github.com/peter-trerotola/monitaur/internal/match"
 )
 
 // counting turns on recurrence counting over a stream. expr empty asks for the

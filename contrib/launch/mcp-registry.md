@@ -1,6 +1,6 @@
 # MCP registry submissions
 
-Everything here describes `montitaur serve`, which speaks MCP over
+Everything here describes `monitaur serve`, which speaks MCP over
 newline-delimited JSON-RPC 2.0 on stdin/stdout. There is **no network
 listener** and no remote/HTTP transport, so every listing is a local stdio
 server. Verified protocol version advertised on `initialize`: `2025-06-18`.
@@ -52,19 +52,19 @@ pinned below is the shape this draft was written against.
 ```json
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
-  "name": "io.github.peter-trerotola/montitaur",
+  "name": "io.github.peter-trerotola/monitaur",
   "description": "Wait for external events instead of polling them: start a watch on an HTTP endpoint, file, command, SSE stream or any MCP server's tools and collect its result as a tool call.",
   "version": "1.0.0",
   "repository": {
-    "url": "https://github.com/peter-trerotola/montitaur",
+    "url": "https://github.com/peter-trerotola/monitaur",
     "source": "github"
   },
-  "websiteUrl": "https://montitaur.dev",
+  "websiteUrl": "https://monitaur.dev",
   "packages": [
     {
       "registryType": "oci",
       "registryBaseUrl": "https://ghcr.io",
-      "identifier": "ghcr.io/peter-trerotola/montitaur",
+      "identifier": "ghcr.io/peter-trerotola/monitaur",
       "version": "1.0.0",
       "transport": {
         "type": "stdio"
@@ -85,11 +85,11 @@ pinned below is the shape this draft was written against.
 Notes on this draft, to settle before publishing:
 
 - The registry wants an installable artifact. Go source installs
-  (`go install github.com/peter-trerotola/montitaur/cmd/montitaur@latest`) are
+  (`go install github.com/peter-trerotola/monitaur/cmd/monitaur@latest`) are
   not one of its package registry types, so the OCI image published to ghcr is
   the right anchor — **this makes "enable ghcr and push the image" a hard
   prerequisite** (see domain-and-remote.md).
-- `websiteUrl` assumes `montitaur.dev` resolves. Drop the field rather than
+- `websiteUrl` assumes `monitaur.dev` resolves. Drop the field rather than
   point it at a domain that 404s.
 - `version` must match the released tag exactly. Bump both together on every
   release.
@@ -109,7 +109,7 @@ Glama indexes MCP servers from GitHub automatically and ranks on repo quality;
 the practical work is making the repo legible rather than filling a form. If
 there is a submit/claim flow, use this text.
 
-**Name:** `montitaur`
+**Name:** `monitaur`
 
 **Tagline (<= 100 chars):**
 
@@ -120,7 +120,7 @@ Let agents wait for external events instead of polling them.
 **Description:**
 
 ```
-montitaur is a single static Go binary that blocks until something happens in
+monitaur is a single static Go binary that blocks until something happens in
 the outside world and then reports exactly what happened. As an MCP server over
 stdio it exposes four tools: start a watch and get an id back immediately, poll
 or block for its result, cancel it, or list what is outstanding.
@@ -151,15 +151,15 @@ every watch the session started.
 **Install / run:**
 
 ```sh
-go install github.com/peter-trerotola/montitaur/cmd/montitaur@latest
-montitaur serve
+go install github.com/peter-trerotola/monitaur/cmd/monitaur@latest
+monitaur serve
 ```
 
 ---
 
 ## 3. PulseMCP-style listing
 
-**Server name:** `montitaur`
+**Server name:** `monitaur`
 
 **Short description (one sentence):**
 
@@ -170,7 +170,7 @@ Waits for an HTTP endpoint, file, command, SSE stream or any MCP server's tool t
 **Long description:**
 
 ```
-montitaur turns waiting into a tool call. watch_start begins waiting for a
+monitaur turns waiting into a tool call. watch_start begins waiting for a
 condition and returns a watch id immediately; watch_result reports the outcome —
 exit code, reason and the matching events — either as a status check or blocking
 until the watch finishes. watch_cancel stops one, and watch_list shows what this
@@ -203,8 +203,8 @@ everything it emits.
 ```json
 {
   "mcpServers": {
-    "montitaur": {
-      "command": "montitaur",
+    "monitaur": {
+      "command": "monitaur",
       "args": ["serve"]
     }
   }
@@ -231,8 +231,8 @@ If the binary is not on `PATH`, use its absolute path as `command`.
 - [ ] `v1.0.0` tagged and released
 - [ ] ghcr image published (required by the official registry draft above)
 - [ ] `server.json` committed at the repo root, `version` matching the tag
-- [ ] `montitaur serve` verified against a real client, not only by hand
+- [ ] `monitaur serve` verified against a real client, not only by hand
 - [ ] README documents `serve` and the four tools
-- [ ] `montitaur.dev` resolves, or `websiteUrl` removed from `server.json`
-- [ ] Every description here re-read against `montitaur serve --help` and
+- [ ] `monitaur.dev` resolves, or `websiteUrl` removed from `server.json`
+- [ ] Every description here re-read against `monitaur serve --help` and
       `tools/list` output — no tool renamed, none added

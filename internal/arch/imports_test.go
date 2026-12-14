@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-const module = "github.com/peter-trerotola/montitaur"
+const module = "github.com/peter-trerotola/monitaur"
 
 // moduleRoot walks up from the test's directory to the directory holding
 // go.mod.
@@ -159,37 +159,37 @@ func TestImportLayering(t *testing.T) {
 	}{
 		{
 			pkg:  p("internal/source"),
-			deny: []string{p("internal/match"), p("internal/engine"), p("internal/config"), p("cmd/montitaur")},
+			deny: []string{p("internal/match"), p("internal/engine"), p("internal/config"), p("cmd/monitaur")},
 			why:  "sources observe; they must not decide or orchestrate",
 		},
 		{
 			pkg:  p("internal/match"),
-			deny: []string{p("internal/engine"), p("internal/config"), p("cmd/montitaur")},
+			deny: []string{p("internal/engine"), p("internal/config"), p("cmd/monitaur")},
 			why:  "matchers decide about one observation; they know nothing of the run",
 		},
 		{
 			pkg:  p("internal/event"),
-			deny: []string{p("internal/engine"), p("internal/match"), p("internal/source"), p("internal/config"), p("cmd/montitaur")},
+			deny: []string{p("internal/engine"), p("internal/match"), p("internal/source"), p("internal/config"), p("cmd/monitaur")},
 			why:  "the wire format must not depend on what produced it",
 		},
 		{
 			pkg:  p("internal/secret"),
-			deny: []string{p("internal/engine"), p("internal/match"), p("internal/source"), p("internal/config"), p("cmd/montitaur")},
+			deny: []string{p("internal/engine"), p("internal/match"), p("internal/source"), p("internal/config"), p("cmd/monitaur")},
 			why:  "secret resolution is a leaf concern",
 		},
 		{
 			pkg:  p("internal/clock"),
-			deny: []string{p("internal/engine"), p("internal/match"), p("internal/source"), p("internal/event"), p("internal/config"), p("cmd/montitaur")},
+			deny: []string{p("internal/engine"), p("internal/match"), p("internal/source"), p("internal/event"), p("internal/config"), p("cmd/monitaur")},
 			why:  "the clock abstraction is a leaf concern",
 		},
 		{
 			pkg:  p("internal/engine"),
-			deny: []string{p("internal/config"), p("cmd/montitaur")},
+			deny: []string{p("internal/config"), p("cmd/monitaur")},
 			why:  "the engine is configured from above; it must not reach up",
 		},
 		{
 			pkg:  p("internal/testkit"),
-			deny: []string{p("internal/engine"), p("internal/config"), p("cmd/montitaur")},
+			deny: []string{p("internal/engine"), p("internal/config"), p("cmd/monitaur")},
 			why:  "testkit must stay importable by engine tests without a cycle",
 		},
 	}
@@ -226,7 +226,7 @@ func TestEverySourceIsALeaf(t *testing.T) {
 		module + "/internal/match",
 		module + "/internal/engine",
 		module + "/internal/config",
-		module + "/cmd/montitaur",
+		module + "/cmd/monitaur",
 	}
 
 	var found int
@@ -317,7 +317,7 @@ func TestEngineDependenciesAreDeclared(t *testing.T) {
 // TestMCPSourceDependenciesAreDeclared pins the mcp source's dependency set.
 //
 // It is called out separately from the generic source rule because this is the
-// one source that shares a protocol with a package of montitaur's own:
+// one source that shares a protocol with a package of monitaur's own:
 // internal/mcp is the server role, mcpsrc is the client role, and nothing may
 // make them depend on each other. Keeping the set explicit means broadening it
 // is an edit to this list rather than an accident.

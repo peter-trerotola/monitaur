@@ -1,5 +1,5 @@
 // Package arch holds no code. It exists to host the architecture test that
-// enforces montitaur's import graph.
+// enforces monitaur's import graph.
 //
 // The layering is a design constraint, not a convention:
 //

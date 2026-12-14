@@ -3,7 +3,7 @@ layout: default
 title: Why
 ---
 
-# Why montitaur
+# Why monitaur
 
 **Agents pay for waiting.** When a coding agent needs to know "is CI green
 yet?" or "did the deploy come up?", the naive answer is a polling loop — and a
@@ -12,22 +12,22 @@ is a tool call whose output re-enters the context window; every probe is a turn
 the model reads and reasons about. The agent pays full price to learn, forty
 times in a row, that nothing has happened yet.
 
-montitaur inverts that: one process blocks until the event happens, costs zero
+monitaur inverts that: one process blocks until the event happens, costs zero
 tokens while nothing is happening, then wakes the agent with one NDJSON line.
 The agent spends its budget on the answer, not the waiting.
 
 ## Measured impact
 
-All numbers below are from real runs (montitaur v1.2.1, macOS/arm64,
+All numbers below are from real runs (monitaur v1.2.1, macOS/arm64,
 2026-12-11). Nothing is simulated except where explicitly labeled *computed*.
 
 ### Two real agents, same job, head to head
 
 Two identical Claude sessions (Haiku) were given the same task: wait for a
 local fake deploy that becomes healthy after 45 seconds, then report its
-version. One was told to poll; one used `montitaur wait http`.
+version. One was told to poll; one used `monitaur wait http`.
 
-| | Polling agent | montitaur agent | Delta |
+| | Polling agent | monitaur agent | Delta |
 | --- | --- | --- | --- |
 | Turns | 10 | 2 | 5× |
 | Input tokens | 345,116 | 67,886 | **5.1×** |
@@ -37,7 +37,7 @@ version. One was told to poll; one used `montitaur wait http`.
 
 Both agents got the right answer. One paid five times the tokens for it — on a
 **45-second** wait. The gap grows linearly with wait time: a 30-minute wait at
-a 30-second poll cadence is ≈2.1M input tokens polled vs ≈68k with montitaur,
+a 30-second poll cadence is ≈2.1M input tokens polled vs ≈68k with monitaur,
 **≈30×** (*computed* from the measured per-poll cost, not run).
 
 ### The event itself is nearly free
@@ -49,7 +49,7 @@ one process, **436 bytes** of total NDJSON output (the `match` line itself is
 ### It returns the answer, not just "done"
 
 Waiting for a deploy endpoint: the endpoint flipped healthy at t=6.00s;
-montitaur returned at **t=6.05s** with the version string already extracted
+monitaur returned at **t=6.05s** with the version string already extracted
 via `--extract` — where the naive `curl` loop needed 7 probes and still had to
 parse the response afterwards.
 
@@ -68,16 +68,16 @@ parse the response afterwards.
 ## When *not* to use it
 
 - The condition is already true (just check it once — no wait needed).
-- You need the full stream, not a verdict (`montitaur watch` exists, but a
+- You need the full stream, not a verdict (`monitaur watch` exists, but a
   dedicated consumer may fit better).
-- Sub-second trading-style latency: montitaur is fast, but it is a CLI
+- Sub-second trading-style latency: monitaur is fast, but it is a CLI
   process, not a message bus.
 
 ## Try it
 
 ```sh
-go install github.com/peter-trerotola/montitaur/cmd/montitaur@latest
-montitaur wait file --path /tmp/app.log --regex 'ERROR' --timeout 10m
+go install github.com/peter-trerotola/monitaur/cmd/monitaur@latest
+monitaur wait file --path /tmp/app.log --regex 'ERROR' --timeout 10m
 ```
 
 Then read the [cookbook]({{ "/cookbook.html" | relative_url }}) — one recipe

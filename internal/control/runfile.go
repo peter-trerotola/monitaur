@@ -17,7 +17,7 @@ import (
 const RunFileVersion = 1
 
 // RunFile is the on-disk record of how a supervised wait was started. It is
-// what `montitaur resume` re-arms from and what `montitaur ps` describes.
+// what `monitaur resume` re-arms from and what `monitaur ps` describes.
 type RunFile struct {
 	// Version is the schema version, always [RunFileVersion] on write.
 	Version int `json:"version"`

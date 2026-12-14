@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/peter-trerotola/montitaur/internal/event"
+	"github.com/peter-trerotola/monitaur/internal/event"
 )
 
 var ts = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
@@ -26,7 +26,7 @@ func TestDefaultDirHonoursXDG(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DefaultDir: %v", err)
 	}
-	if want := filepath.Join("/custom", "state", "montitaur"); got != want {
+	if want := filepath.Join("/custom", "state", "monitaur"); got != want {
 		t.Errorf("DefaultDir = %q, want %q", got, want)
 	}
 }
@@ -37,8 +37,8 @@ func TestDefaultDirFallsBackToHome(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DefaultDir: %v", err)
 	}
-	if !strings.HasSuffix(got, filepath.Join(".local", "state", "montitaur")) {
-		t.Errorf("DefaultDir = %q, want a ~/.local/state/montitaur path", got)
+	if !strings.HasSuffix(got, filepath.Join(".local", "state", "monitaur")) {
+		t.Errorf("DefaultDir = %q, want a ~/.local/state/monitaur path", got)
 	}
 }
 

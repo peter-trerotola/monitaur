@@ -1,6 +1,6 @@
 // Package hookio implements the agent-hook transport: reading a hook request
 // from stdin, writing a hook response to stdout, and the small amount of
-// framing that sits between montitaur and an agent runtime's hook protocol.
+// framing that sits between monitaur and an agent runtime's hook protocol.
 //
 // The protocol implemented here is Claude Code's. A hook receives one JSON
 // object on stdin and answers with either an exit code or a JSON object on
@@ -9,7 +9,7 @@
 //   - Stop, which may block the agent from ending its turn while a
 //     registered [WaitRecord] is still outstanding.
 //   - PreToolUse, which may deny a Bash command that hand-rolls a polling
-//     loop, pointing the agent at `montitaur wait` instead.
+//     loop, pointing the agent at `monitaur wait` instead.
 //
 // Every decision in this package fails open: a request that cannot be parsed,
 // a registry that cannot be read and any other internal problem all resolve
@@ -198,7 +198,7 @@ func DecideAt(stop StopInput, waits []WaitRecord, now time.Time) StopOutput {
 // blockReason explains the block in a way that tells the agent what to do
 // next: which run it is waiting on, and how to collect the answer.
 func blockReason(pending []WaitRecord, now time.Time) string {
-	msg := fmt.Sprintf("montitaur: %s still outstanding — do not end the turn yet.\n", plural(len(pending), "wait", "waits"))
+	msg := fmt.Sprintf("monitaur: %s still outstanding — do not end the turn yet.\n", plural(len(pending), "wait", "waits"))
 	for _, w := range pending {
 		msg += "  - run-id " + w.RunID
 		if w.Note != "" {
@@ -209,8 +209,8 @@ func blockReason(pending []WaitRecord, now time.Time) string {
 		}
 		msg += "\n"
 	}
-	msg += "Collect the result of the background `montitaur wait` run, then record it with\n" +
-		"`montitaur hook ack --run-id " + pending[0].RunID + "` before stopping."
+	msg += "Collect the result of the background `monitaur wait` run, then record it with\n" +
+		"`monitaur hook ack --run-id " + pending[0].RunID + "` before stopping."
 	return msg
 }
 

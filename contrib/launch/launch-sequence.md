@@ -16,16 +16,16 @@ author.
 
 Work domain-and-remote.md top to bottom.
 
-- [ ] README's source table re-checked against `montitaur sources` (**blocker**
+- [ ] README's source table re-checked against `monitaur sources` (**blocker**
       — the compiled-in set has been moving, and every post states it)
 - [ ] `docs/` landed by the docs agent and reviewed (`cookbook.md`,
       `schema.md`, `security.md`)
 - [ ] Remote created, `main` pushed, topics set
-- [ ] `homebrew-montitaur` and `scoop-montitaur` created, tokens set
+- [ ] `homebrew-monitaur` and `scoop-monitaur` created, tokens set
 - [ ] ghcr enabled, workflow permissions set
 - [ ] `v1.0.0` tagged, release workflow green, artifacts present
 - [ ] All three install paths verified on a clean machine
-- [ ] `montitaur.dev` registered and resolving over HTTPS
+- [ ] `monitaur.dev` registered and resolving over HTTPS
 
 Gate: if any install path fails, stop. The whole sequence waits.
 
@@ -144,7 +144,7 @@ ones; don't improve them into marketing.
 > against a known catalogue of services — is Postgres accepting connections,
 > is this port open. It answers "is it up".
 >
-> montitaur is aimed one step past readiness: an arbitrary condition over a
+> monitaur is aimed one step past readiness: an arbitrary condition over a
 > stream, and a structured answer about *what* matched rather than just that
 > something did. The parts that aren't in wait4x's scope are the exit-code
 > contract (124 vs 75 vs 3 tell a caller different things), the NDJSON event
@@ -161,7 +161,7 @@ ones; don't improve them into marketing.
 > The loop stops being free when the thing running it is an LLM agent. Every
 > iteration is a tool call whose output goes into the context window and gets
 > re-read on every later turn. At a ~2k-token round trip and 30-second cadence
-> that's ~240k tokens an hour to learn one bit. montitaur runs one process
+> that's ~240k tokens an hour to learn one bit. monitaur runs one process
 > that blocks, so the agent spends tokens starting the wait and collecting the
 > result and nothing in between.
 >
@@ -171,7 +171,7 @@ ones; don't improve them into marketing.
 > token when the server echoes it back. That's what the contract is for.
 >
 > And to be straight about it: for the `http`, `exec`, `github` and
-> `grpc --mode poll` sources montitaur *is* polling. It doesn't abolish the
+> `grpc --mode poll` sources monitaur *is* polling. It doesn't abolish the
 > loop, it moves it out of the caller's context and gets the edges right.
 > `file`, `sse`, `ws` and `grpc --mode stream` are
 > genuinely event-driven.
@@ -203,7 +203,7 @@ Concede the shape of the concern, then be precise about the threat model.
 >
 > The threat model: the string comes from the config file or the command line,
 > which is to say from whoever is already running the process. If an attacker
-> controls your montitaur flags they can run commands directly; `cmd:` grants
+> controls your monitaur flags they can run commands directly; `cmd:` grants
 > nothing new. It is not a place untrusted input flows into — nothing from an
 > HTTP response or a watched file is ever interpolated into it.
 >
@@ -254,7 +254,7 @@ Concede the shape of the concern, then be precise about the threat model.
 > ntfy works as a source today, so anything that can POST to an ntfy topic can
 > wake an agent.
 >
-> Note the source list is the one thing in these posts that moves; `montitaur
+> Note the source list is the one thing in these posts that moves; `monitaur
 > sources` prints the current set as JSON and is the authority.
 >
 > Tell me which source you actually need; that's the most useful thing I could
@@ -283,13 +283,13 @@ Concede the shape of the concern, then be precise about the threat model.
 
 - Don't post to more than one channel per day.
 - Don't post before every install path is verified from a clean machine.
-- Don't quote star counts or adoption numbers for montitaur. There aren't any
+- Don't quote star counts or adoption numbers for monitaur. There aren't any
   and inventing momentum is the fastest way to lose a technical audience.
 - Don't claim a source without checking. All eight — including `ws`, `grpc`
   and `github` — are compiled in as of this writing, but the source list is the
-  one thing in these posts that moves: re-run `montitaur sources` before each
+  one thing in these posts that moves: re-run `monitaur sources` before each
   post and state whatever it prints.
-- Don't describe `montitaur serve` as having a network listener or a remote
+- Don't describe `monitaur serve` as having a network listener or a remote
   transport. It's stdio only.
 - Don't argue positioning in comment threads. Note the objection, answer the
   trade-off once, move on.

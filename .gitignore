@@ -1,5 +1,5 @@
 # Binaries
-/montitaur
+/monitaur
 /dist/
 *.exe
 *.test

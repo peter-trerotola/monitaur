@@ -33,16 +33,16 @@ const (
 var binPath string
 
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "monitaurus-live")
+	dir, err := os.MkdirTemp("", "montitaur-live")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "mktemp:", err)
 		os.Exit(1)
 	}
-	binPath = filepath.Join(dir, "monitaurus")
+	binPath = filepath.Join(dir, "montitaur")
 	if runtime.GOOS == "windows" {
 		binPath += ".exe"
 	}
-	build := exec.Command("go", "build", "-o", binPath, "../cmd/monitaurus")
+	build := exec.Command("go", "build", "-o", binPath, "../cmd/montitaur")
 	build.Stderr = os.Stderr
 	if err := build.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "build:", err)
@@ -76,7 +76,7 @@ func run(t *testing.T, timeout time.Duration, args ...string) result {
 	switch {
 	case err == nil:
 	case ctx.Err() != nil:
-		t.Fatalf("the wait outlived its own --timeout by %s, which is a monitaurus bug\nstdout:\n%s\nstderr:\n%s",
+		t.Fatalf("the wait outlived its own --timeout by %s, which is a montitaur bug\nstdout:\n%s\nstderr:\n%s",
 			timeout, res.stdout, res.stderr)
 	default:
 		var ee *exec.ExitError
@@ -122,7 +122,7 @@ func find(evs []map[string]any, kind string) (map[string]any, bool) {
 }
 
 // reachable probes one URL before a test depends on it, so an absent network
-// is a skip with a reason instead of a failure that blames monitaurus.
+// is a skip with a reason instead of a failure that blames montitaur.
 func reachable(t *testing.T, url string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -138,7 +138,7 @@ func reachable(t *testing.T, url string) {
 	}
 	_ = resp.Body.Close()
 	if resp.StatusCode >= 500 {
-		t.Skipf("%s answered HTTP %d; the service is having a bad day, not monitaurus", url, resp.StatusCode)
+		t.Skipf("%s answered HTTP %d; the service is having a bad day, not montitaur", url, resp.StatusCode)
 	}
 }
 
@@ -215,12 +215,12 @@ const ntfyBase = "https://ntfy.sh"
 // compatibility: a nonce is published to a random topic while a wait is
 // already subscribed to it, and the wait has to come back carrying that exact
 // nonce. It exercises the SSE source, the regex matcher and the event
-// envelope against a server monitaurus did not write.
+// envelope against a server montitaur did not write.
 func TestNtfyRoundTrip(t *testing.T) {
 	reachable(t, ntfyBase)
 
-	topic := "monitaurus-live-" + randomHex(t, 8)
-	nonce := "monitaurus-nonce-" + randomHex(t, 8)
+	topic := "montitaur-live-" + randomHex(t, 8)
+	nonce := "montitaur-nonce-" + randomHex(t, 8)
 	streamURL := ntfyBase + "/" + topic + "/sse"
 
 	cmd := exec.Command(binPath, "wait", "sse",
@@ -319,32 +319,32 @@ func randomHex(t *testing.T, n int) string {
 // the matcher: a clean timeout rather than exit 3.
 //
 // It needs a server, so it runs only where one is configured. Set
-// MONITAURUS_LIVE_MCP_CMD to the command that starts it and
-// MONITAURUS_LIVE_MCP_TOOL to a tool it offers, for example:
+// MONTITAUR_LIVE_MCP_CMD to the command that starts it and
+// MONTITAUR_LIVE_MCP_TOOL to a tool it offers, for example:
 //
-//	MONITAURUS_LIVE_MCP_CMD='npx -y @modelcontextprotocol/server-everything'
-//	MONITAURUS_LIVE_MCP_TOOL=echo
+//	MONTITAUR_LIVE_MCP_CMD='npx -y @modelcontextprotocol/server-everything'
+//	MONTITAUR_LIVE_MCP_TOOL=echo
 //
-// MONITAURUS_LIVE_MCP_ARGS optionally carries that tool's arguments as JSON.
+// MONTITAUR_LIVE_MCP_ARGS optionally carries that tool's arguments as JSON.
 func TestMCPReachesARealServer(t *testing.T) {
-	serverCmd := os.Getenv("MONITAURUS_LIVE_MCP_CMD")
+	serverCmd := os.Getenv("MONTITAUR_LIVE_MCP_CMD")
 	if serverCmd == "" {
-		t.Skip("MONITAURUS_LIVE_MCP_CMD is not set; skipping the live MCP check")
+		t.Skip("MONTITAUR_LIVE_MCP_CMD is not set; skipping the live MCP check")
 	}
-	tool := os.Getenv("MONITAURUS_LIVE_MCP_TOOL")
+	tool := os.Getenv("MONTITAUR_LIVE_MCP_TOOL")
 	if tool == "" {
-		t.Skip("MONITAURUS_LIVE_MCP_TOOL is not set; skipping the live MCP check")
+		t.Skip("MONTITAUR_LIVE_MCP_TOOL is not set; skipping the live MCP check")
 	}
 
 	args := []string{
 		"wait", "mcp",
 		"--server-cmd", serverCmd,
 		"--tool", tool,
-		"--regex", "monitaurus-live-probe-never-returned",
+		"--regex", "montitaur-live-probe-never-returned",
 		"--interval", "2s",
 		"--timeout", "20s",
 	}
-	if toolArgs := os.Getenv("MONITAURUS_LIVE_MCP_ARGS"); toolArgs != "" {
+	if toolArgs := os.Getenv("MONTITAUR_LIVE_MCP_ARGS"); toolArgs != "" {
 		args = append(args, "--args", toolArgs)
 	}
 

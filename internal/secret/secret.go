@@ -29,8 +29,8 @@ type Resolver interface {
 	Resolve(ref string) (string, error)
 }
 
-// Service is the keyring service name monitaurus stores secrets under.
-const Service = "monitaurus"
+// Service is the keyring service name montitaur stores secrets under.
+const Service = "montitaur"
 
 // Default resolves references by scheme:
 //

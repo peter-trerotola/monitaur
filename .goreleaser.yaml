@@ -1,15 +1,15 @@
 version: 2
 
-project_name: monitaurus
+project_name: montitaur
 
 before:
   hooks:
     - go mod download
 
 builds:
-  - id: monitaurus
-    main: ./cmd/monitaurus
-    binary: monitaurus
+  - id: montitaur
+    main: ./cmd/montitaur
+    binary: montitaur
     env:
       # A static binary is the whole point: it has to run on scratch.
       - CGO_ENABLED=0
@@ -29,17 +29,17 @@ builds:
       - -X main.Date={{ .Date }}
 
 universal_binaries:
-  - id: monitaurus-macos
+  - id: montitaur-macos
     ids:
-      - monitaurus
-    name_template: monitaurus
+      - montitaur
+    name_template: montitaur
     replace: true
 
 archives:
   - id: default
     ids:
-      - monitaurus
-      - monitaurus-macos
+      - montitaur
+      - montitaur-macos
     formats:
       - tar.gz
     format_overrides:
@@ -85,13 +85,13 @@ changelog:
 nfpms:
   - id: packages
     ids:
-      - monitaurus
-    package_name: monitaurus
+      - montitaur
+    package_name: montitaur
     vendor: Peter Trerotola
-    homepage: https://github.com/peter-trerotola/monitaurus
+    homepage: https://github.com/peter-trerotola/montitaur
     maintainer: Peter Trerotola <peter.trerotola@gmail.com>
     description: |-
-      monitaurus is a single-binary Go CLI that lets AI agents wait for
+      montitaur is a single-binary Go CLI that lets AI agents wait for
       external events without burning tokens.
     license: MIT
     formats:
@@ -101,25 +101,25 @@ nfpms:
     section: utils
     contents:
       - src: LICENSE
-        dst: /usr/share/doc/monitaurus/LICENSE
+        dst: /usr/share/doc/montitaur/LICENSE
       - src: README.md
-        dst: /usr/share/doc/monitaurus/README.md
+        dst: /usr/share/doc/montitaur/README.md
 
 brews:
-  - name: monitaurus
+  - name: montitaur
     ids:
       - default
     repository:
       owner: peter-trerotola
-      name: homebrew-monitaurus
+      name: homebrew-montitaur
       branch: main
       token: "{{ .Env.GITHUB_TOKEN }}"
     commit_author:
-      name: monitaurus-bot
+      name: montitaur-bot
       email: peter.trerotola@gmail.com
-    commit_msg_template: "chore(brew): monitaurus {{ .Tag }}"
+    commit_msg_template: "chore(brew): montitaur {{ .Tag }}"
     directory: Formula
-    homepage: https://github.com/peter-trerotola/monitaurus
+    homepage: https://github.com/peter-trerotola/montitaur
     description: Wait for external events without burning agent tokens
     license: MIT
     # The tap repository has to exist before a release can push to it, and the
@@ -128,22 +128,22 @@ brews:
     # flip to auto + add TAP_GITHUB_TOKEN once the tap/bucket repos have a PAT
     skip_upload: "true"
     test: |
-      system "#{bin}/monitaurus", "version"
+      system "#{bin}/montitaur", "version"
 
 scoops:
-  - name: monitaurus
+  - name: montitaur
     ids:
       - default
     repository:
       owner: peter-trerotola
-      name: scoop-monitaurus
+      name: scoop-montitaur
       branch: main
       token: "{{ .Env.GITHUB_TOKEN }}"
     commit_author:
-      name: monitaurus-bot
+      name: montitaur-bot
       email: peter.trerotola@gmail.com
-    commit_msg_template: "chore(scoop): monitaurus {{ .Tag }}"
-    homepage: https://github.com/peter-trerotola/monitaurus
+    commit_msg_template: "chore(scoop): montitaur {{ .Tag }}"
+    homepage: https://github.com/peter-trerotola/montitaur
     description: Wait for external events without burning agent tokens
     license: MIT
     # Same cross-repo constraint as the Homebrew tap above.
@@ -151,16 +151,16 @@ scoops:
     skip_upload: "true"
 
 dockers:
-  - id: monitaurus-amd64
+  - id: montitaur-amd64
     ids:
-      - monitaurus
+      - montitaur
     goos: linux
     goarch: amd64
     dockerfile: Dockerfile
     use: buildx
     image_templates:
-      - "ghcr.io/peter-trerotola/monitaurus:{{ .Version }}-amd64"
-      - "ghcr.io/peter-trerotola/monitaurus:latest-amd64"
+      - "ghcr.io/peter-trerotola/montitaur:{{ .Version }}-amd64"
+      - "ghcr.io/peter-trerotola/montitaur:latest-amd64"
     build_flag_templates:
       - "--platform=linux/amd64"
       - "--pull"
@@ -169,18 +169,18 @@ dockers:
       - "--label=org.opencontainers.image.version={{ .Version }}"
       - "--label=org.opencontainers.image.revision={{ .FullCommit }}"
       - "--label=org.opencontainers.image.created={{ .Date }}"
-      - "--label=org.opencontainers.image.source=https://github.com/peter-trerotola/monitaurus"
+      - "--label=org.opencontainers.image.source=https://github.com/peter-trerotola/montitaur"
       - "--label=org.opencontainers.image.licenses=MIT"
-  - id: monitaurus-arm64
+  - id: montitaur-arm64
     ids:
-      - monitaurus
+      - montitaur
     goos: linux
     goarch: arm64
     dockerfile: Dockerfile
     use: buildx
     image_templates:
-      - "ghcr.io/peter-trerotola/monitaurus:{{ .Version }}-arm64"
-      - "ghcr.io/peter-trerotola/monitaurus:latest-arm64"
+      - "ghcr.io/peter-trerotola/montitaur:{{ .Version }}-arm64"
+      - "ghcr.io/peter-trerotola/montitaur:latest-arm64"
     build_flag_templates:
       - "--platform=linux/arm64"
       - "--pull"
@@ -189,32 +189,32 @@ dockers:
       - "--label=org.opencontainers.image.version={{ .Version }}"
       - "--label=org.opencontainers.image.revision={{ .FullCommit }}"
       - "--label=org.opencontainers.image.created={{ .Date }}"
-      - "--label=org.opencontainers.image.source=https://github.com/peter-trerotola/monitaurus"
+      - "--label=org.opencontainers.image.source=https://github.com/peter-trerotola/montitaur"
       - "--label=org.opencontainers.image.licenses=MIT"
 
 docker_manifests:
-  - name_template: "ghcr.io/peter-trerotola/monitaurus:{{ .Version }}"
+  - name_template: "ghcr.io/peter-trerotola/montitaur:{{ .Version }}"
     image_templates:
-      - "ghcr.io/peter-trerotola/monitaurus:{{ .Version }}-amd64"
-      - "ghcr.io/peter-trerotola/monitaurus:{{ .Version }}-arm64"
-  - name_template: "ghcr.io/peter-trerotola/monitaurus:latest"
+      - "ghcr.io/peter-trerotola/montitaur:{{ .Version }}-amd64"
+      - "ghcr.io/peter-trerotola/montitaur:{{ .Version }}-arm64"
+  - name_template: "ghcr.io/peter-trerotola/montitaur:latest"
     image_templates:
-      - "ghcr.io/peter-trerotola/monitaurus:latest-amd64"
-      - "ghcr.io/peter-trerotola/monitaurus:latest-arm64"
+      - "ghcr.io/peter-trerotola/montitaur:latest-amd64"
+      - "ghcr.io/peter-trerotola/montitaur:latest-arm64"
 
 release:
   github:
     owner: peter-trerotola
-    name: monitaurus
+    name: montitaur
   draft: false
   prerelease: auto
   footer: |
     ---
 
     Install from the archives or the `.deb`/`.rpm` packages above, with
-    `go install github.com/peter-trerotola/monitaurus/cmd/monitaurus@{{ .Tag }}`,
+    `go install github.com/peter-trerotola/montitaur/cmd/montitaur@{{ .Tag }}`,
     or with
-    `docker run --rm ghcr.io/peter-trerotola/monitaurus:{{ .Version }} version`.
+    `docker run --rm ghcr.io/peter-trerotola/montitaur:{{ .Version }} version`.
 
     The Homebrew tap and Scoop bucket land once their repositories are
     published.

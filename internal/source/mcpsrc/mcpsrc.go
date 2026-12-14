@@ -15,8 +15,8 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/peter-trerotola/monitaurus/internal/clock"
-	"github.com/peter-trerotola/monitaurus/internal/source"
+	"github.com/peter-trerotola/montitaur/internal/clock"
+	"github.com/peter-trerotola/montitaur/internal/source"
 )
 
 // SourceKind is the value every observation carries in its Source field.
@@ -36,10 +36,10 @@ const DefaultCallTimeout = 30 * time.Second
 // initialize, and the tools/list that proves the tool exists.
 const DefaultConnectTimeout = 30 * time.Second
 
-// clientName and clientVersion identify monitaurus to the server. A server
+// clientName and clientVersion identify montitaur to the server. A server
 // that logs its clients should be able to see who is polling it.
 const (
-	clientName    = "monitaurus"
+	clientName    = "montitaur"
 	clientVersion = "1"
 )
 

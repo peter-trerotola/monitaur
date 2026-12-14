@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/peter-trerotola/monitaurus/internal/source"
-	"github.com/peter-trerotola/monitaurus/internal/testkit"
+	"github.com/peter-trerotola/montitaur/internal/source"
+	"github.com/peter-trerotola/montitaur/internal/testkit"
 )
 
 // settle is how long a test waits for a filesystem notification to be

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/peter-trerotola/monitaurus/internal/event"
-	"github.com/peter-trerotola/monitaurus/internal/source"
+	"github.com/peter-trerotola/montitaur/internal/event"
+	"github.com/peter-trerotola/montitaur/internal/source"
 )
 
 // ControlRequest is one supervision command delivered to a running engine,
@@ -185,7 +185,7 @@ func (r *runner) handleInject(req ControlRequest) {
 		Data:    map[string]any{"matched": true}})
 }
 
-// statusSnapshot describes the run for `monitaurus ps`. Everything here is
+// statusSnapshot describes the run for `montitaur ps`. Everything here is
 // additive: a consumer must tolerate keys it does not recognise.
 func (r *runner) statusSnapshot() map[string]any {
 	out := map[string]any{

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/peter-trerotola/monitaurus/internal/secret"
+	"github.com/peter-trerotola/montitaur/internal/secret"
 )
 
 // The keyring schemes are not exercised here: touching the OS keyring from a
@@ -23,8 +23,8 @@ func TestResolveLiteral(t *testing.T) {
 }
 
 func TestResolveEnv(t *testing.T) {
-	t.Setenv("MONITAURUS_TEST_TOKEN", "ghp_abc")
-	got, err := secret.Default{}.Resolve("env:MONITAURUS_TEST_TOKEN")
+	t.Setenv("MONTITAUR_TEST_TOKEN", "ghp_abc")
+	got, err := secret.Default{}.Resolve("env:MONTITAUR_TEST_TOKEN")
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
@@ -34,8 +34,8 @@ func TestResolveEnv(t *testing.T) {
 }
 
 func TestBareReferenceMeansEnv(t *testing.T) {
-	t.Setenv("MONITAURUS_TEST_TOKEN", "ghp_abc")
-	got, err := secret.Default{}.Resolve("MONITAURUS_TEST_TOKEN")
+	t.Setenv("MONTITAUR_TEST_TOKEN", "ghp_abc")
+	got, err := secret.Default{}.Resolve("MONTITAUR_TEST_TOKEN")
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
@@ -45,8 +45,8 @@ func TestBareReferenceMeansEnv(t *testing.T) {
 }
 
 func TestMissingEnvIsNotFound(t *testing.T) {
-	t.Setenv("MONITAURUS_TEST_ABSENT", "")
-	for _, ref := range []string{"env:MONITAURUS_TEST_ABSENT", "env:MONITAURUS_NEVER_SET_AT_ALL"} {
+	t.Setenv("MONTITAUR_TEST_ABSENT", "")
+	for _, ref := range []string{"env:MONTITAUR_TEST_ABSENT", "env:MONTITAUR_NEVER_SET_AT_ALL"} {
 		_, err := secret.Default{}.Resolve(ref)
 		if !errors.Is(err, secret.ErrNotFound) {
 			t.Errorf("Resolve(%q) = %v, want ErrNotFound", ref, err)
@@ -84,7 +84,7 @@ func TestResolverInterface(t *testing.T) {
 }
 
 func TestServiceName(t *testing.T) {
-	if secret.Service != "monitaurus" {
-		t.Errorf("Service = %q, want monitaurus: the keyring service name is user-visible", secret.Service)
+	if secret.Service != "montitaur" {
+		t.Errorf("Service = %q, want montitaur: the keyring service name is user-visible", secret.Service)
 	}
 }

@@ -34,7 +34,7 @@ jobs:
           # The MCP check runs a real server. server-everything needs no
           # credential of its own, so it runs wherever npx does; leaving these
           # empty makes the test skip with a reason rather than fail.
-          MONITAURUS_LIVE_MCP_CMD: ${{ vars.MONITAURUS_LIVE_MCP_CMD }}
-          MONITAURUS_LIVE_MCP_TOOL: ${{ vars.MONITAURUS_LIVE_MCP_TOOL }}
-          MONITAURUS_LIVE_MCP_ARGS: ${{ vars.MONITAURUS_LIVE_MCP_ARGS }}
+          MONTITAUR_LIVE_MCP_CMD: ${{ vars.MONTITAUR_LIVE_MCP_CMD }}
+          MONTITAUR_LIVE_MCP_TOOL: ${{ vars.MONTITAUR_LIVE_MCP_TOOL }}
+          MONTITAUR_LIVE_MCP_ARGS: ${{ vars.MONTITAUR_LIVE_MCP_ARGS }}
         run: go test -tags live ./livetest/ -v

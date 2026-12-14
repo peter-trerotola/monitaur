@@ -29,8 +29,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/peter-trerotola/monitaurus/internal/clock"
-	"github.com/peter-trerotola/monitaurus/internal/source"
+	"github.com/peter-trerotola/montitaur/internal/clock"
+	"github.com/peter-trerotola/montitaur/internal/source"
 )
 
 // SourceKind is the value every observation carries in its Source field.

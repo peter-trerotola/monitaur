@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/peter-trerotola/monitaurus/internal/source"
-	"github.com/peter-trerotola/monitaurus/internal/source/execsrc"
-	"github.com/peter-trerotola/monitaurus/internal/testkit"
+	"github.com/peter-trerotola/montitaur/internal/source"
+	"github.com/peter-trerotola/montitaur/internal/source/execsrc"
+	"github.com/peter-trerotola/montitaur/internal/testkit"
 )
 
 // TestShellExitCode proves a non-zero exit is an observation, not an error.
@@ -41,13 +41,13 @@ func TestShellExitCode(t *testing.T) {
 // TestEnvAllowlist proves the parent environment is stripped: an allowlisted
 // variable reaches the child, a secret one does not.
 func TestEnvAllowlist(t *testing.T) {
-	t.Setenv("MONITAURUS_TEST_ALLOWED", "visible")
-	t.Setenv("MONITAURUS_TEST_SECRET", "hunter2")
+	t.Setenv("MONTITAUR_TEST_ALLOWED", "visible")
+	t.Setenv("MONTITAUR_TEST_SECRET", "hunter2")
 
 	src := newSource(t, execsrc.Config{
-		Cmd:      `printf '%s|%s|%s' "$MONITAURUS_TEST_ALLOWED" "$MONITAURUS_TEST_SECRET" "${PATH:+haspath}"`,
+		Cmd:      `printf '%s|%s|%s' "$MONTITAUR_TEST_ALLOWED" "$MONTITAUR_TEST_SECRET" "${PATH:+haspath}"`,
 		Interval: time.Hour,
-		EnvPass:  []string{"MONITAURUS_TEST_ALLOWED"},
+		EnvPass:  []string{"MONTITAUR_TEST_ALLOWED"},
 	})
 
 	if got := string(firstObservation(t, src).Body); got != "visible||haspath" {

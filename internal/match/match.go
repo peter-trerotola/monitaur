@@ -6,7 +6,7 @@
 // waves, in this package or subpackages of it.
 package match
 
-import "github.com/peter-trerotola/monitaurus/internal/source"
+import "github.com/peter-trerotola/montitaur/internal/source"
 
 // Verdict is a matcher's decision about a single observation.
 type Verdict struct {

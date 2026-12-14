@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/itchyny/gojq"
-	"github.com/peter-trerotola/monitaurus/internal/source"
+	"github.com/peter-trerotola/montitaur/internal/source"
 )
 
 // ScalarExtractField is the key a non-object jq or JSONPath extract result is

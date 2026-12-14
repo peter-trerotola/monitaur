@@ -2,15 +2,15 @@
 
 ## URL
 
-`https://github.com/peter-trerotola/monitaurus`
+`https://github.com/peter-trerotola/montitaur`
 
 ## Title
 
 ```
-Monitaurus: a wait primitive with an exit-code and NDJSON contract
+Montitaur: a wait primitive with an exit-code and NDJSON contract
 ```
 
-Alternate: `Monitaurus: block until a condition holds, then exit with a code that says why`
+Alternate: `Montitaur: block until a condition holds, then exit with a code that says why`
 
 ## Tags
 
@@ -87,7 +87,7 @@ releases, over `gh` or the REST API). Matchers are `regex`, `jq`
 (gojq), `jsonpath`, `css` (goquery) and `glob`, plus `status` for HTTP; each
 source accepts only the matchers its observations can answer, one body matcher
 per condition, which the validator enforces, and several conditions compose
-with `--any`/`--all`. `monitaurus sources` emits the whole surface as JSON
+with `--any`/`--all`. `montitaur sources` emits the whole surface as JSON
 generated from the flag definitions, so there's one source of truth for it.
 
 Honest about the obvious objection: half the sources still poll. `http`,
@@ -101,7 +101,7 @@ of Dec 2026), which does readiness checks against a fixed catalogue of services
 and does them well; this aims one step past readiness at arbitrary conditions
 plus a delivery contract. `watchexec` is the file-watching ancestor but exists
 to run something on change rather than to exit and report. `ntfy` composes
-rather than competes — `monitaurus wait sse --url https://ntfy.sh/<topic>/sse`
+rather than competes — `montitaur wait sse --url https://ntfy.sh/<topic>/sse`
 makes any ntfy topic a source.
 
 Go 1.25, CGO off, single static binary, tests on Linux/macOS/Windows. MIT.

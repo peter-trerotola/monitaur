@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/peter-trerotola/monitaurus/internal/clock"
+	"github.com/peter-trerotola/montitaur/internal/clock"
 )
 
 func TestRealClockNowAdvances(t *testing.T) {

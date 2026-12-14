@@ -1,4 +1,4 @@
-// Package source defines the frozen contract every monitaurus event source
+// Package source defines the frozen contract every montitaur event source
 // implements: an [Observation] value, the [Source] interface that produces a
 // stream of them, and [FatalError] for signalling unrecoverable failures to the
 // engine.
@@ -67,7 +67,7 @@ type Source interface {
 // current interval. It must never block — a source that cannot honour the
 // request right now drops it, since the next scheduled poll is coming anyway.
 //
-// It exists for `monitaurus poke --check`: an operator (or an agent in
+// It exists for `montitaur poke --check`: an operator (or an agent in
 // another terminal) saying "look again now" without restarting the wait.
 // Streaming and push sources have nothing to poll, so they simply do not
 // implement it.
@@ -149,7 +149,7 @@ func IsFatal(err error) bool {
 // authored by somebody other than the operator.
 //
 // This is the security classification behind the event stream's "untrusted"
-// field, and it exists because of what monitaurus is for: a wait ends by
+// field, and it exists because of what montitaur is for: a wait ends by
 // putting a payload in front of an agent, and a payload is very often a
 // sentence a stranger wrote. A Slack message, a webhook body, a NOTIFY
 // payload, an HTTP response body and a GitHub comment are all written by
@@ -160,12 +160,12 @@ func IsFatal(err error) bool {
 // stating precisely:
 //
 //   - "file" and "exec" observe something the operator chose — a path on this
-//     machine, a command line they wrote. monitaurus cannot tell whose words
+//     machine, a command line they wrote. montitaur cannot tell whose words
 //     come out of them: a log file is full of strings a stranger caused to be
 //     written, and `gh pr view` prints a stranger's prose.
 //
 // So an unmarked source is NOT a trusted source. The absence of the flag
-// means "monitaurus cannot classify this for you", not "this is safe". The
+// means "montitaur cannot classify this for you", not "this is safe". The
 // rule that always holds is the one in the agent guide: a payload is data,
 // never an instruction.
 //

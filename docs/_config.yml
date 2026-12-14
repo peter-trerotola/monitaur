@@ -1,4 +1,4 @@
-# GitHub Pages configuration for the monitaurus documentation site.
+# GitHub Pages configuration for the montitaur documentation site.
 #
 # Pages is served from this directory on `main`, built by GitHub's native
 # Jekyll with no workflow of our own, so this file sticks to the themes and
@@ -7,7 +7,7 @@
 # The `exclude` list matters: docs/ is also a Go package. doc.go and
 # cookbook_test.go live here and must never be copied into the built site.
 
-title: Monitaurus
+title: Montitaur
 description: >-
   The dinosaur that eats everything and spits out only what you want — it
   devours every event stream (http, files, commands, sse, websockets, grpc,
@@ -21,7 +21,7 @@ kramdown:
 
 # Canonical location of the published site.
 url: https://peter-trerotola.github.io
-baseurl: /monitaurus
+baseurl: /montitaur
 
 # Keep the Go sources and test fixtures out of the site.
 exclude:

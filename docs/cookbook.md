@@ -38,7 +38,7 @@ Jump to: [Filter dry-run](#prove-a-filter-before-you-wait) ·
 [ntfy](#wait-for-an-ntfy-notification) ·
 [CI](#wait-inside-a-ci-job) ·
 [Claude Code](#the-claude-code-background-bash-pattern) ·
-[monitaurus as MCP](#register-monitaurus-as-an-mcp-server) ·
+[montitaur as MCP](#register-montitaur-as-an-mcp-server) ·
 [Config files](#describe-a-run-in-a-config-file)
 
 ## Prove a filter before you wait
@@ -48,7 +48,7 @@ Jump to: [Filter dry-run](#prove-a-filter-before-you-wait) ·
 Every other recipe here has a matcher in it, and a matcher that is subtly
 wrong is the expensive kind of mistake: the wait runs to its full `--timeout`
 and then reports that nothing happened, which looks exactly like the event
-never happening. `monitaurus match` takes the same matcher flags as `wait` and
+never happening. `montitaur match` takes the same matcher flags as `wait` and
 answers against a sample you already have, now.
 
 Pipe a payload in and ask the same jq question the wait will ask:
@@ -56,7 +56,7 @@ Pipe a payload in and ask the same jq question the wait will ask:
 <!-- test: match-jq -->
 ```sh
 echo '{"state":"done","version":"1.4.2"}' |
-  monitaurus match --jq '.state == "done"' --extract version=.version
+  montitaur match --jq '.state == "done"' --extract version=.version
 ```
 
 ```console
@@ -69,7 +69,7 @@ can you:
 
 <!-- test: match-regex -->
 ```sh
-printf 'boot ok\nERROR connection pool exhausted\n' | monitaurus match --regex 'ERROR|panic'
+printf 'boot ok\nERROR connection pool exhausted\n' | montitaur match --regex 'ERROR|panic'
 echo "exit $?"
 ```
 
@@ -84,14 +84,14 @@ status=503` supplies the metadata `--status` reads (`exit_code` likewise, for
 the `exec` source), and `--target` supplies the thing `--glob` tests.
 
 ```console
-$ monitaurus match --status 2xx --meta status=503 </dev/null
+$ montitaur match --status 2xx --meta status=503 </dev/null
 {"matched":false}
 $ echo $?
 1
-$ monitaurus match --glob '**/*.log' --target /var/log/app/app.log </dev/null
+$ montitaur match --glob '**/*.log' --target /var/log/app/app.log </dev/null
 {"matched":true,"extracted":{"target":"/var/log/app/app.log"}}
-$ echo '{"state":"running"}' | monitaurus match --jq '.state == "don'
-monitaurus: matcher 0: jq matcher: expression ".state == \"don": unterminated string literal
+$ echo '{"state":"running"}' | montitaur match --jq '.state == "don'
+montitaur: matcher 0: jq matcher: expression ".state == \"don": unterminated string literal
 $ echo $?
 2
 ```
@@ -100,7 +100,7 @@ A matcher set already written down in a config file can be tried the same way,
 without the source it belongs to being touched:
 
 ```sh
-gh pr checks 42 --json state | monitaurus match -c ci.yaml --name checks-green
+gh pr checks 42 --json state | montitaur match -c ci.yaml --name checks-green
 ```
 
 When the verdict says `"matched":true`, paste the matcher flags into the
@@ -116,10 +116,10 @@ a filter that does not match the sample refuses to start:
 
 ```console
 $ echo '{"state":"running"}' > sample.json
-$ monitaurus wait http --url https://api.example.com/status --jq '.state == "complete"' --prove sample.json
-monitaurus: --prove sample.json: condition "default" did not match the sample, so the run was not started.
+$ montitaur wait http --url https://api.example.com/status --jq '.state == "complete"' --prove sample.json
+montitaur: --prove sample.json: condition "default" did not match the sample, so the run was not started.
        A wait armed with a filter that cannot match does not fail — it sits silent for the whole --timeout. Debug it against the sample with:
-         monitaurus match --jq '.state == "complete"' --input sample.json
+         montitaur match --jq '.state == "complete"' --input sample.json
        then pass the filter that printed "matched":true back to wait/watch
 $ echo $?
 2
@@ -164,7 +164,7 @@ the state you are in, write the sample as the desired future item — see
 
 The two are not rivals, and since v2.2.1 both understand items:
 
-| | `monitaurus match` | `wait --prove` |
+| | `montitaur match` | `wait --prove` |
 | --- | --- | --- |
 | Asks | is my matcher right about this payload? | may this run arm at all? |
 | Needs | a sample file or stdin | a sample file, plus the real run |
@@ -184,7 +184,7 @@ cat > docs.json <<'JSON'
 {"documents":[{"id":"m1","update_time":"2026-12-13T00:00:01Z"},{"id":"m2","update_time":"2026-12-13T00:00:02Z"},{"id":"m3","update_time":"2026-12-13T00:00:03Z"}]}
 JSON
 
-monitaurus match --input docs.json \
+montitaur match --input docs.json \
   --items '.documents[]' \
   --key '.id + "@" + .update_time' \
   --cursor '.update_time' \
@@ -220,7 +220,7 @@ source in v2. An MCP server is a uniform front door onto a service's API, and
 hundreds of them exist — Slack, Linear, Jira, Sentry, Grafana, GitHub,
 Postgres, your own. The `mcp` source calls one tool on one of them on an
 interval and treats the result as an observation, so anything an agent can
-*ask* becomes something monitaurus can *wait for*, with no new source to write.
+*ask* becomes something montitaur can *wait for*, with no new source to write.
 
 Three ways to say which server:
 
@@ -235,7 +235,7 @@ now it needs no custom Slack app, just a Slack MCP server:
 
 <!-- test: mcp-slack-approval -->
 ```sh
-monitaurus wait mcp \
+montitaur wait mcp \
   --server-cmd 'npx -y slack-mcp-server' \
   --env SLACK_MCP_XOXP_TOKEN=env:SLACK_MCP_XOXP_TOKEN \
   --tool get_channel_history \
@@ -256,7 +256,7 @@ the server, the tool and the matcher:
 
 <!-- test: mcp-linear syntax -->
 ```sh
-monitaurus wait mcp --server-cmd 'npx -y linear-mcp-server' --env LINEAR_API_KEY=env:LINEAR_API_KEY --tool list_issues --args '{"query":"ENG-4821"}' --jq 'any(.issues[]?; .state.name == "Done")' --timeout 2h
+montitaur wait mcp --server-cmd 'npx -y linear-mcp-server' --env LINEAR_API_KEY=env:LINEAR_API_KEY --tool list_issues --args '{"query":"ENG-4821"}' --jq 'any(.issues[]?; .state.name == "Done")' --timeout 2h
 ```
 
 **Syntax-checked by tests** (it needs a real Linear workspace).
@@ -264,7 +264,7 @@ monitaurus wait mcp --server-cmd 'npx -y linear-mcp-server' --env LINEAR_API_KEY
 ### Watch a chat for new messages only
 
 This is the recipe the `mcp` source exists for, and the one that used to need a
-wrapper script around monitaurus. A chat tool returns *the last N messages* on
+wrapper script around montitaur. A chat tool returns *the last N messages* on
 every call, so polling it naively either replays the backlog on startup or
 reports the same message every tick. Four flags make the poll stateful:
 
@@ -285,7 +285,7 @@ cat > sample.json <<'JSON'
 {"user":"U024BE7LH","text":"ship it","ts":"1797003764.000200"}
 JSON
 
-monitaurus wait mcp \
+montitaur wait mcp \
   --server-cmd 'npx -y slack-mcp-server' \
   --env SLACK_MCP_XOXP_TOKEN=env:SLACK_MCP_XOXP_TOKEN \
   --tool get_channel_history \
@@ -334,7 +334,7 @@ so a restart does not replay:
 
 <!-- test: mcp-chat-watch syntax -->
 ```sh
-monitaurus watch mcp --config-ref ~/.claude.json#slack --tool get_channel_history --args '{"channel_id":"C0123ABCD"}' --items '.messages[]' --key .ts --cursor .ts --emit new --run-id chat-C0123ABCD --interval 30s
+montitaur watch mcp --config-ref ~/.claude.json#slack --tool get_channel_history --args '{"channel_id":"C0123ABCD"}' --items '.messages[]' --key .ts --cursor .ts --emit new --run-id chat-C0123ABCD --interval 30s
 ```
 
 **`wait` + re-arm — for an agent harness.** `wait --emit new` exits on the
@@ -385,7 +385,7 @@ cat > sample.json <<'JSON'
 {"text":"disk full","seen_count":5}
 JSON
 
-monitaurus wait mcp \
+montitaur wait mcp \
   --server-cmd 'npx -y slack-mcp-server' \
   --env SLACK_MCP_XOXP_TOKEN=env:SLACK_MCP_XOXP_TOKEN \
   --tool get_channel_history \
@@ -421,7 +421,7 @@ the command, its arguments and its environment are not written twice:
 
 <!-- test: mcp-config-ref syntax -->
 ```sh
-monitaurus wait mcp --config-ref ~/.claude.json#linear --tool list_issues --args '{"query":"ENG-4821"}' --jq 'any(.issues[]?; .state.name == "Done")' --timeout 2h
+montitaur wait mcp --config-ref ~/.claude.json#linear --tool list_issues --args '{"query":"ENG-4821"}' --jq 'any(.issues[]?; .state.name == "Done")' --timeout 2h
 ```
 
 **Syntax-checked by tests** (it reads your own config). Both file shapes are
@@ -437,11 +437,11 @@ by a diagnostic.
 One thing `--config-ref` will *not* do, and says so:
 
 ```console
-$ monitaurus wait mcp --config-ref ~/.claude.json#linear-connector --tool list_issues --jq .ok
-monitaurus: mcpsrc: ~/.claude.json: server "linear-connector" is a claude.ai remote connector
-(https://mcp.claude.ai/connectors/linear). monitaurus cannot wait on it: those endpoints
+$ montitaur wait mcp --config-ref ~/.claude.json#linear-connector --tool list_issues --jq .ok
+montitaur: mcpsrc: ~/.claude.json: server "linear-connector" is a claude.ai remote connector
+(https://mcp.claude.ai/connectors/linear). montitaur cannot wait on it: those endpoints
 authenticate with the interactive OAuth 2.1 flow, which this version does not implement, and the
-credential your agent holds for it is not a static token monitaurus could be handed. Wait on the
+credential your agent holds for it is not a static token montitaur could be handed. Wait on the
 underlying service instead — the same tools are usually available from a local server
 (--server-cmd) or from a self-hosted endpoint with a token (--url --token env:NAME)
 $ echo $?
@@ -450,7 +450,7 @@ $ echo $?
 
 ### What the matcher sees
 
-By default one tool call is one observation, and monitaurus remembers nothing
+By default one tool call is one observation, and montitaur remembers nothing
 between ticks: the matcher is asked a question about the whole page, every
 time. That is the right model for "is it done yet", and the wrong one for "what
 is new" — which is what `--emit new` above is for, and what it replaces the
@@ -509,7 +509,7 @@ conditions:
 
 <!-- test: mcp-check -->
 ```sh
-monitaurus check -c mcp.yaml
+montitaur check -c mcp.yaml
 ```
 
 ```console
@@ -530,7 +530,7 @@ tick, one event at the end.
 
 <!-- test: gh-actions-exec -->
 ```sh
-monitaurus wait exec \
+montitaur wait exec \
   --cmd 'gh run list --repo octocat/hello-world --workflow ci.yml --limit 1 --json status,conclusion' \
   --jq 'length > 0 and .[0].status == "completed"' \
   --extract conclusion='.[0].conclusion' \
@@ -550,7 +550,7 @@ green, ask for it:
 
 <!-- test: gh-actions-exec-green -->
 ```sh
-monitaurus wait exec \
+montitaur wait exec \
   --cmd 'gh run list --repo octocat/hello-world --workflow ci.yml --limit 1 --json status,conclusion' \
   --jq '.[0].status == "completed" and .[0].conclusion == "success"' \
   --interval 20s --timeout 30m
@@ -573,7 +573,7 @@ for a scalar field is a bare string with no quotes and no object around it.
 gh pr view 340 --repo octocat/hello-world --json headRefOid --jq .headRefOid
 ```
 
-monitaurus `--jq` has nothing to decode, so it cannot reach a verdict, and the
+montitaur `--jq` has nothing to decode, so it cannot reach a verdict, and the
 wait sits silent until it times out. A timeout is indistinguishable from "the
 event never happened", which is why the monitor looked quiet rather than
 broken. Since v2.2.1 it says so instead, once, on the first bad body:
@@ -599,7 +599,7 @@ Save it, then match the field on the object it prints. Invoke the helper as
 
 <!-- test: gh-head-change syntax -->
 ```sh
-monitaurus wait exec \
+montitaur wait exec \
   --cmd 'sh /tmp/pr-head-json.sh 341' \
   --jq '.headRefOid != "37fbdbc8cddc2d39e6e989af863fff82c1c5d157"' \
   --prove /tmp/pr341-head-future.json \
@@ -613,8 +613,8 @@ monitaurus wait exec \
 the other half of the report: a structured `gh api --jq` expression passed
 inline through `--cmd` also produced empty output and a mangled argument in
 practice. **Put the `gh` call in a small script that emits JSON, invoke it with
-`sh`, and let monitaurus do the parsing.** It is easier to test, it survives
-quoting, and `monitaurus match --input` can be pointed straight at its output.
+`sh`, and let montitaur do the parsing.** It is easier to test, it survives
+quoting, and `montitaur match --input` can be pointed straight at its output.
 
 ### The exec fallback, without `gh`
 
@@ -625,7 +625,7 @@ reference, and `--status 2xx` keeps a 500 from being read as "not done yet".
 
 <!-- test: gh-actions-http syntax -->
 ```sh
-monitaurus wait http \
+montitaur wait http \
   --url https://api.github.com/repos/octocat/hello-world/actions/runs?per_page=1 \
   --token env:GITHUB_TOKEN \
   --header 'Accept: application/vnd.github+json' \
@@ -646,7 +646,7 @@ yet", and `--extract` lifts the verdict out for you.
 
 <!-- test: pr-review syntax -->
 ```sh
-monitaurus wait exec \
+montitaur wait exec \
   --cmd 'gh pr view 1234 --repo octocat/hello-world --json reviews' \
   --jq '[.reviews[] | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED")] | length > 0' \
   --extract state='.reviews[-1].state' \
@@ -689,7 +689,7 @@ a bare scalar.
 
 <!-- test: gh-checks-pending syntax -->
 ```sh
-monitaurus wait exec \
+montitaur wait exec \
   --cmd 'sh /tmp/pr-checks-json.sh 5d9a3c3b8bbc203005b102f84344e013710490fb' \
   --jq '.pending == 0' \
   --prove /tmp/checkruns-done.json \
@@ -732,14 +732,14 @@ workaround — **check that the current state does *not* match:**
 <!-- test: prove-future syntax -->
 ```sh
 # 1. the future sample must match: the filter can fire at all
-monitaurus match --jq '.headRefOid != "37fbdbc8"' --input /tmp/pr341-head-future.json
+montitaur match --jq '.headRefOid != "37fbdbc8"' --input /tmp/pr341-head-future.json
 
 # 2. the current state must NOT match: the filter is not inverted
 sh /tmp/pr-head-json.sh 341 > /tmp/pr341-head-now.json
-monitaurus match --jq '.headRefOid != "37fbdbc8"' --input /tmp/pr341-head-now.json   # expect exit 1
+montitaur match --jq '.headRefOid != "37fbdbc8"' --input /tmp/pr341-head-now.json   # expect exit 1
 
 # 3. arm it with the future sample as the proof
-monitaurus wait exec --cmd 'sh /tmp/pr-head-json.sh 341' \
+montitaur wait exec --cmd 'sh /tmp/pr-head-json.sh 341' \
   --jq '.headRefOid != "37fbdbc8"' --prove /tmp/pr341-head-future.json \
   --interval 30s --timeout 30m
 ```
@@ -760,7 +760,7 @@ is the one recipe that asserts a transport fact and a payload fact together.
 
 <!-- test: deploy-green -->
 ```sh
-monitaurus wait http \
+montitaur wait http \
   --url https://app.example.com/healthz \
   --status 200 \
   --jq '.status == "healthy"' \
@@ -792,7 +792,7 @@ inode, so a log rotated out from under it keeps working.
 
 <!-- test: log-errors -->
 ```sh
-monitaurus wait file \
+montitaur wait file \
   --path /var/log/app/app.log \
   --regex '(?i)\b(error|fatal|panic)\b' \
   --timeout 30m
@@ -811,7 +811,7 @@ which paths count:
 
 <!-- test: log-errors-glob syntax -->
 ```sh
-monitaurus wait file \
+montitaur wait file \
   --path '/var/log/app/**/*.log' \
   --glob '**/worker-*.log' \
   --timeout 30m
@@ -824,7 +824,7 @@ It streams until interrupted, and SIGINT is a clean exit 0:
 
 <!-- test: log-errors-watch syntax -->
 ```sh
-monitaurus watch file --path /var/log/app/app.log --regex 'ERROR' --debounce 200ms
+montitaur watch file --path /var/log/app/app.log --regex 'ERROR' --debounce 200ms
 ```
 
 **Syntax-checked by tests.** `--debounce` collapses a burst — a stack trace
@@ -843,7 +843,7 @@ replaying from the top.
 
 <!-- test: sse-deploy -->
 ```sh
-monitaurus wait sse \
+montitaur wait sse \
   --url https://deploy.example.com/events \
   --jq '.phase == "succeeded"' \
   --extract url=.url \
@@ -864,7 +864,7 @@ To capture the whole deploy rather than its end, drop the matcher and count:
 
 <!-- test: sse-count -->
 ```sh
-monitaurus wait sse --url https://deploy.example.com/events --count 2 --timeout 20m
+montitaur wait sse --url https://deploy.example.com/events --count 2 --timeout 20m
 ```
 
 ```json
@@ -889,7 +889,7 @@ re-sent.
 
 <!-- test: ws-subscribe -->
 ```sh
-monitaurus wait ws \
+montitaur wait ws \
   --url wss://api.example.com/v1/jobs/stream \
   --send '{"type":"subscribe","topic":"jobs/4821"}' \
   --ping-interval 30s \
@@ -927,7 +927,7 @@ conditions:
 
 <!-- test: ws-check -->
 ```sh
-monitaurus check -c ws.yaml
+montitaur check -c ws.yaml
 ```
 
 ```console
@@ -950,7 +950,7 @@ message an observation; `--mode poll` calls a unary method once per
 
 <!-- test: grpc-stream syntax -->
 ```sh
-monitaurus wait grpc \
+montitaur wait grpc \
   --addr api.example.com:443 \
   --method example.deploy.v1.Deployments/WatchRollout \
   --request '{"rollout_id":"r-4821"}' \
@@ -968,7 +968,7 @@ The polling form, against a unary method described by a descriptor file:
 
 <!-- test: grpc-poll syntax -->
 ```sh
-monitaurus wait grpc api.example.com:443 \
+montitaur wait grpc api.example.com:443 \
   --method example.deploy.v1.Deployments/GetRollout \
   --request '{"rollout_id":"r-4821"}' \
   --proto api.pb --mode poll \
@@ -999,7 +999,7 @@ conditions:
 
 <!-- test: grpc-check -->
 ```sh
-monitaurus check -c grpc.yaml
+montitaur check -c grpc.yaml
 ```
 
 ```console
@@ -1024,7 +1024,7 @@ already settled, which is what an agent asking "are the checks green" wants.
 
 <!-- test: gh-checks syntax -->
 ```sh
-monitaurus wait github \
+montitaur wait github \
   --repo acme/web --event checks --pr 4821 \
   --jq '.state == "success"' \
   --interval 30s --timeout 30m
@@ -1038,7 +1038,7 @@ narrows it to an approval:
 
 <!-- test: gh-review syntax -->
 ```sh
-monitaurus wait github acme/web \
+montitaur wait github acme/web \
   --event review --pr 4821 \
   --jq '.state == "APPROVED"' \
   --extract reviewer='.user.login' \
@@ -1052,7 +1052,7 @@ with no matcher at all — "wake me when there is a new release":
 
 <!-- test: gh-release syntax -->
 ```sh
-monitaurus wait github \
+montitaur wait github \
   --repo acme/web --event release \
   --transport rest --token env:GITHUB_TOKEN \
   --interval 1m --timeout 24h
@@ -1088,7 +1088,7 @@ conditions:
 
 <!-- test: gh-config-check -->
 ```sh
-monitaurus check -c github.yaml
+montitaur check -c github.yaml
 ```
 
 ```console
@@ -1125,7 +1125,7 @@ cat > sample.json <<'JSON'
 JSON
 export WEBHOOK_SECRET=shared-with-the-provider
 
-monitaurus wait webhook \
+montitaur wait webhook \
   --listen 127.0.0.1:38417 --path /gh \
   --hmac-secret env:WEBHOOK_SECRET \
   --hmac-header X-Hub-Signature-256 \
@@ -1172,7 +1172,7 @@ decision you have to type:
 
 <!-- test: webhook-public syntax -->
 ```sh
-monitaurus watch webhook --listen 0.0.0.0:9000 --path /hook --hmac-secret env:WEBHOOK_SECRET --timeout 24h
+montitaur watch webhook --listen 0.0.0.0:9000 --path /hook --hmac-secret env:WEBHOOK_SECRET --timeout 24h
 ```
 
 **Syntax-checked by tests** (it binds a public port). Prefer the loopback
@@ -1187,8 +1187,8 @@ connection string is refused before anything connects, because a DSN carries a
 password:
 
 ```console
-$ monitaurus wait pg --dsn 'postgres://app:hunter2@db.internal/orders' --listen deploys
-monitaurus: conditions.default.dsn: source "pg" takes its connection string by reference only (env: file: cmd: keychain: keyring: stdin: literal:), such as env:DATABASE_URL: a DSN carries a password
+$ montitaur wait pg --dsn 'postgres://app:hunter2@db.internal/orders' --listen deploys
+montitaur: conditions.default.dsn: source "pg" takes its connection string by reference only (env: file: cmd: keychain: keyring: stdin: literal:), such as env:DATABASE_URL: a DSN carries a password
 $ echo $?
 2
 ```
@@ -1199,7 +1199,7 @@ observation: the payload is the body, passed through as JSON when it parses,
 and the meta carries `channel`, `pid` and `mode=listen`. No interval, no
 polling, no load — the connection sits idle until the server pushes.
 
-Your application already writes the row; add the notify and monitaurus wakes
+Your application already writes the row; add the notify and montitaur wakes
 up on it:
 
 ```sql
@@ -1213,7 +1213,7 @@ cat > sample.json <<'JSON'
 {"service":"web","version":"1.4.2","state":"live"}
 JSON
 
-monitaurus wait pg \
+montitaur wait pg \
   --dsn env:DATABASE_URL \
   --listen deploys \
   --jq '.state == "live"' \
@@ -1233,7 +1233,7 @@ PostgreSQL under `go test -tags pgdocker`** (`internal/source/pgsrc/pgsrc_docker
 
 <!-- test: pg-listen-many syntax -->
 ```sh
-monitaurus watch pg --dsn env:DATABASE_URL --listen deploys --listen rollbacks --timeout 24h
+montitaur watch pg --dsn env:DATABASE_URL --listen deploys --listen rollbacks --timeout 24h
 ```
 
 **Syntax-checked by tests.**
@@ -1247,7 +1247,7 @@ composes directly with the stateful flags, because *rows are items*.
 
 <!-- test: pg-query-poll syntax -->
 ```sh
-monitaurus watch pg \
+montitaur watch pg \
   --dsn env:DATABASE_URL \
   --query 'SELECT id, created_at, severity, message FROM alerts ORDER BY created_at DESC LIMIT 100' \
   --items '.[]' --key .id --cursor .created_at --emit new \
@@ -1284,7 +1284,7 @@ is the shape of the silence:
 
 <!-- test: webhook-heartbeat -->
 ```sh
-monitaurus wait webhook \
+montitaur wait webhook \
   --listen 127.0.0.1:38418 --path /heartbeat \
   --absent --window 5s \
   --timeout 30m
@@ -1317,7 +1317,7 @@ the thing being watched already notifies:
 
 <!-- test: pg-heartbeat syntax -->
 ```sh
-monitaurus watch pg --dsn env:DATABASE_URL --listen heartbeat --absent --window 90s
+montitaur watch pg --dsn env:DATABASE_URL --listen heartbeat --absent --window 90s
 ```
 
 **Checked for syntax in CI and exercised against a real PostgreSQL under
@@ -1329,8 +1329,8 @@ freshness check for a pipeline whose table should never go stale.
 asking for both is an invocation error rather than a guess:
 
 ```console
-$ monitaurus wait file --path ./app.log --regex ERROR --absent --min-count 5 --window 1m
-monitaurus: defaults: absent and min_count are opposite readings of the same window; use absent to wait for silence or min_count to wait for a rate, not both
+$ montitaur wait file --path ./app.log --regex ERROR --absent --min-count 5 --window 1m
+montitaur: defaults: absent and min_count are opposite readings of the same window; use absent to wait for silence or min_count to wait for a rate, not both
 $ echo $?
 2
 ```
@@ -1348,7 +1348,7 @@ suppressed — but only the Nth ends a `wait`:
 ```sh
 printf 'ERROR upstream timeout\n' > sample.log
 
-monitaurus wait file \
+montitaur wait file \
   --path /var/log/app/app.log \
   --regex '(?i)\b(error|fatal)\b' \
   --min-count 5 --window 10m \
@@ -1373,7 +1373,7 @@ rather than one per line once the threshold is crossed:
 
 <!-- test: rate-alert-watch syntax -->
 ```sh
-monitaurus watch webhook --listen 127.0.0.1:38419 --path /events --jq '.level == "error"' --min-count 20 --window 1m --timeout 24h
+montitaur watch webhook --listen 127.0.0.1:38419 --path /events --jq '.level == "error"' --min-count 20 --window 1m --timeout 24h
 ```
 
 **Syntax-checked by tests** (it binds a port and wants a sender). The counting
@@ -1406,13 +1406,13 @@ from there — no restart, no lost state:
 
 <!-- test: supervise-check -->
 ```sh
-monitaurus wait http --url http://127.0.0.1:38491/healthz \
+montitaur wait http --url http://127.0.0.1:38491/healthz \
   --jq '.status == "healthy"' \
   --interval 10m --timeout 30s \
   --run-id health-demo --resumable &
 
-until monitaurus ps --json | grep -q '"live":true'; do sleep 0.2; done
-monitaurus poke health-demo --check
+until montitaur ps --json | grep -q '"live":true'; do sleep 0.2; done
+montitaur poke health-demo --check
 wait $!
 ```
 
@@ -1443,16 +1443,16 @@ events — so the wait picks up exactly where it stopped:
 ```sh
 echo "boot ok" > ./app.log
 
-monitaurus wait file --path ./app.log --from-start --regex READY \
+montitaur wait file --path ./app.log --from-start --regex READY \
   --run-id boot-demo --resumable --timeout 30s &
 
-until monitaurus ps --json | grep -q '"live":true'; do sleep 0.2; done
-monitaurus ps --json
-monitaurus poke boot-demo --stop
+until montitaur ps --json | grep -q '"live":true'; do sleep 0.2; done
+montitaur ps --json
+montitaur poke boot-demo --stop
 wait $!   # 75: stopped by poke, state kept
 
 echo "READY" >> ./app.log
-monitaurus resume boot-demo
+montitaur resume boot-demo
 ```
 
 **Executed by tests**, end to end: the stop really exits 75, and the resumed
@@ -1468,7 +1468,7 @@ the rule. A destructive cursor reset works the same guarded way:
 
 <!-- test: supervise-reset syntax -->
 ```sh
-monitaurus poke chat-C0123ABCD --reset --yes
+montitaur poke chat-C0123ABCD --reset --yes
 ```
 
 Without `--yes` it refuses: forgetting the cursor means the next poll
@@ -1485,12 +1485,12 @@ the normal matcher path and, if matched, is emitted marked `"synthetic":true`:
 ```sh
 : > ./app.log
 
-monitaurus wait file --path ./app.log --regex 'DEPLOY OK' \
+montitaur wait file --path ./app.log --regex 'DEPLOY OK' \
   --run-id inject-demo --resumable --timeout 30s &
 
-until monitaurus ps --json | grep -q '"live":true'; do sleep 0.2; done
-monitaurus poke inject-demo --inject '{"msg":"DEPLOY OK"}'
-monitaurus poke inject-demo --stop
+until montitaur ps --json | grep -q '"live":true'; do sleep 0.2; done
+montitaur poke inject-demo --inject '{"msg":"DEPLOY OK"}'
+montitaur poke inject-demo --stop
 wait $!
 ```
 
@@ -1506,24 +1506,24 @@ must not act on rehearsals branches on the `synthetic` field.
 
 `resume --all` re-arms every resumable run in the state directory and runs
 them to completion, which is exactly the shape a login unit wants. These are
-recipes to adapt, not shipped units — monitaurus deliberately has no daemon.
+recipes to adapt, not shipped units — montitaur deliberately has no daemon.
 
 <!-- test: supervise-resume-all syntax -->
 ```sh
-monitaurus resume --all --dry-run
+montitaur resume --all --dry-run
 ```
 
-A **systemd user unit** (`~/.config/systemd/user/monitaurus-resume.service`,
-then `systemctl --user enable monitaurus-resume`; add `loginctl
+A **systemd user unit** (`~/.config/systemd/user/montitaur-resume.service`,
+then `systemctl --user enable montitaur-resume`; add `loginctl
 enable-linger $USER` if the waits should outlive your session):
 
 ```ini
 [Unit]
-Description=Re-arm monitaurus waits recorded before shutdown
+Description=Re-arm montitaur waits recorded before shutdown
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/monitaurus resume --all
+ExecStart=/usr/local/bin/montitaur resume --all
 # resume --all exits 0 only when every re-armed wait matched; a wait that
 # timed out resumable again (75) is normal and must not flap the unit.
 SuccessExitStatus=75 124
@@ -1533,8 +1533,8 @@ Restart=no
 WantedBy=default.target
 ```
 
-A **launchd agent** (`~/Library/LaunchAgents/dev.monitaurus.resume.plist`,
-then `launchctl load ~/Library/LaunchAgents/dev.monitaurus.resume.plist`):
+A **launchd agent** (`~/Library/LaunchAgents/dev.montitaur.resume.plist`,
+then `launchctl load ~/Library/LaunchAgents/dev.montitaur.resume.plist`):
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -1542,16 +1542,16 @@ then `launchctl load ~/Library/LaunchAgents/dev.monitaurus.resume.plist`):
   "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>dev.monitaurus.resume</string>
+  <key>Label</key><string>dev.montitaur.resume</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/usr/local/bin/monitaurus</string>
+    <string>/usr/local/bin/montitaur</string>
     <string>resume</string>
     <string>--all</string>
   </array>
   <key>RunAtLoad</key><true/>
-  <key>StandardOutPath</key><string>/tmp/monitaurus-resume.ndjson</string>
-  <key>StandardErrorPath</key><string>/tmp/monitaurus-resume.err</string>
+  <key>StandardOutPath</key><string>/tmp/montitaur-resume.ndjson</string>
+  <key>StandardErrorPath</key><string>/tmp/montitaur-resume.err</string>
 </dict>
 </plist>
 ```
@@ -1563,7 +1563,7 @@ start; a literal would have been refused at record-replay time anyway.
 ## Tail a Kafka topic
 
 **Needs credentials:** whatever your cluster wants, in the consumer's own
-config — monitaurus never speaks to the broker.
+config — montitaur never speaks to the broker.
 
 There is no `kafka` source and there does not need to be one. `kafka-console-consumer`
 already turns a topic into lines on stdout; redirect those into a file and the
@@ -1578,7 +1578,7 @@ JSON
 
 kafka-console-consumer --bootstrap-server localhost:9092 --topic deploys >> /tmp/deploys.ndjson &
 
-monitaurus watch file \
+montitaur watch file \
   --path /tmp/deploys.ndjson \
   --jq '.event == "deploy.succeeded"' \
   --extract version=.version \
@@ -1616,7 +1616,7 @@ cat > sample.json <<'JSON'
 {"workflowExecutionInfo":{"status":"WORKFLOW_EXECUTION_STATUS_COMPLETED"}}
 JSON
 
-monitaurus wait exec \
+montitaur wait exec \
   --cmd 'temporal workflow describe --workflow-id order-4821 -o json' \
   --jq '.workflowExecutionInfo.status | test("COMPLETED|FAILED|CANCELED|TERMINATED|TIMED_OUT")' \
   --extract status='.workflowExecutionInfo.status' \
@@ -1652,7 +1652,7 @@ cat > sample.json <<'JSON'
 {"rows":[{"NAME":"LOAD_ORDERS","STATE":"SUCCEEDED"}]}
 JSON
 
-monitaurus wait mcp \
+montitaur wait mcp \
   --server-cmd 'uvx snowflake-mcp-server' \
   --env SNOWFLAKE_PAT=env:SNOWFLAKE_PAT \
   --tool execute_query \
@@ -1677,7 +1677,7 @@ array of rows it prints makes every row an item:
 
 <!-- test: snowflake-snowsql syntax -->
 ```sh
-monitaurus watch exec \
+montitaur watch exec \
   --cmd 'snowsql -c prod -o friendly=false -o output_format=json -q "SELECT id, created_at, state FROM load_runs ORDER BY created_at DESC LIMIT 50"' \
   --items '.[]' --key .ID --cursor .CREATED_AT --emit new \
   --jq '.STATE == "FAILED"' \
@@ -1701,7 +1701,7 @@ topic ends the wait.
 
 <!-- test: ntfy syntax -->
 ```sh
-monitaurus wait sse --url https://ntfy.sh/mytopic/sse --timeout 1h
+montitaur wait sse --url https://ntfy.sh/mytopic/sse --timeout 1h
 ```
 
 ```json
@@ -1714,7 +1714,7 @@ so filter if you only want real messages:
 
 <!-- test: ntfy-filter syntax -->
 ```sh
-monitaurus wait sse --url https://ntfy.sh/mytopic/sse --jq '.event == "message"' --extract text=.message --timeout 1h
+montitaur wait sse --url https://ntfy.sh/mytopic/sse --jq '.event == "message"' --extract text=.message --timeout 1h
 ```
 
 **Syntax-checked by tests.**
@@ -1727,14 +1727,14 @@ them through `env:` and reference them by name — never inline them into the
 
 {% raw %}
 ```yaml
-- name: Install monitaurus
-  run: go install github.com/peter-trerotola/monitaurus/cmd/monitaurus@latest
+- name: Install montitaur
+  run: go install github.com/peter-trerotola/montitaur/cmd/montitaur@latest
 
 - name: Wait for the deploy to go live
   env:
     DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
   run: |
-    monitaurus wait http \
+    montitaur wait http \
       --url https://staging.example.com/version \
       --token env:DEPLOY_TOKEN \
       --status 200 \
@@ -1743,14 +1743,14 @@ them through `env:` and reference them by name — never inline them into the
 ```
 {% endraw %}
 
-The step's exit code is monitaurus's: 0 green, 124 the deploy never arrived, 2
+The step's exit code is montitaur's: 0 green, 124 the deploy never arrived, 2
 the invocation was wrong. No `timeout`-wrapping, no polling loop, no `sleep`.
 
 The `wait` line on its own, for pasting into any other CI system:
 
 <!-- test: ci-wait syntax -->
 ```sh
-monitaurus wait http --url https://staging.example.com/version --token env:DEPLOY_TOKEN --status 200 --jq '.commit == $ENV.GITHUB_SHA' --interval 10s --timeout 15m
+montitaur wait http --url https://staging.example.com/version --token env:DEPLOY_TOKEN --status 200 --jq '.commit == $ENV.GITHUB_SHA' --interval 10s --timeout 15m
 ```
 
 **Syntax-checked by tests.** `$ENV.NAME` is jq's own environment lookup,
@@ -1768,7 +1768,7 @@ spent in between.
 
 <!-- test: cc-wait syntax -->
 ```sh
-monitaurus wait exec --cmd 'gh pr checks 1234 --json state' --jq 'all(.[]; .state == "SUCCESS")' --run-id pr-1234 --timeout 30m
+montitaur wait exec --cmd 'gh pr checks 1234 --json state' --jq 'all(.[]; .state == "SUCCESS")' --run-id pr-1234 --timeout 30m
 ```
 
 2. Register it, so the `Stop` hook will not let the turn end before the result
@@ -1776,7 +1776,7 @@ monitaurus wait exec --cmd 'gh pr checks 1234 --json state' --jq 'all(.[]; .stat
 
 <!-- test: cc-register syntax -->
 ```sh
-monitaurus hook register --run-id pr-1234 --note "pr 1234 checks" --deadline 30m
+montitaur hook register --run-id pr-1234 --note "pr 1234 checks" --deadline 30m
 ```
 
 3. Keep working. The wait is a separate process.
@@ -1788,12 +1788,12 @@ monitaurus hook register --run-id pr-1234 --note "pr 1234 checks" --deadline 30m
 
 <!-- test: cc-ack syntax -->
 ```sh
-monitaurus hook ack --run-id pr-1234
+montitaur hook ack --run-id pr-1234
 ```
 
 <!-- test: cc-list syntax -->
 ```sh
-monitaurus hook list
+montitaur hook list
 ```
 
 **All syntax-checked by tests.** Install the hooks that make this automatic —
@@ -1801,26 +1801,26 @@ one that refuses hand-rolled polling loops, one that blocks a premature turn
 end — as a Claude Code plugin:
 
 ```sh
-/plugin install monitaurus
+/plugin install montitaur
 ```
 
 The plugin is `contrib/claude-code/`; its
 [README](../contrib/claude-code/README.md) has the manual
 `~/.claude/settings.json` wiring, the session-isolation story
-(`MONITAURUS_HOOK_SESSION`), and the exact list of Bash commands the guard
+(`MONTITAUR_HOOK_SESSION`), and the exact list of Bash commands the guard
 refuses. Both hooks fail open: anything that goes wrong inside them exits 0 and
 prints nothing.
 
-## Register monitaurus as an MCP server
+## Register montitaur as an MCP server
 
 **Needs credentials:** no.
 
-`monitaurus serve` speaks the Model Context Protocol over stdin and stdout — no
+`montitaur serve` speaks the Model Context Protocol over stdin and stdout — no
 network listener — so an agent can start a wait as a tool call instead of
 spawning a process per wait. Register it once:
 
 ```sh
-claude mcp add monitaurus -- monitaurus serve --transport stdio
+claude mcp add montitaur -- montitaur serve --transport stdio
 ```
 
 The command it registers, which you can run by hand to check the binary is
@@ -1828,7 +1828,7 @@ reachable:
 
 <!-- test: mcp-serve syntax -->
 ```sh
-monitaurus serve --transport stdio
+montitaur serve --transport stdio
 ```
 
 **Syntax-checked by tests.** Four tools are exposed:
@@ -1889,7 +1889,7 @@ confirms every source is in the build:
 
 <!-- test: config-check -->
 ```sh
-monitaurus check -c ci.yaml
+montitaur check -c ci.yaml
 ```
 
 ```console
@@ -1901,7 +1901,7 @@ match ends the run, and the event's `condition` field says which one did:
 
 <!-- test: config-run syntax -->
 ```sh
-monitaurus wait -c ci.yaml
+montitaur wait -c ci.yaml
 ```
 
 ```json
@@ -1914,7 +1914,7 @@ monitaurus wait -c ci.yaml
 reports every problem in one pass, each with the path of the field at fault:
 
 ```console
-$ monitaurus check -c broken.yaml
+$ montitaur check -c broken.yaml
 2 problems in config:
   conditions.checks-green.interval: invalid duration "15 seconds": want a value like "30s", "5m" or "1h30m"
   conditions.deploy.url: url is not a field of source "exec"; exec accepts cmd, extract, interval, jq, jsonpath, negate, regex, timeout

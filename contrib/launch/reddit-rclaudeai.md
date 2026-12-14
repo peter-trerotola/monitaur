@@ -27,7 +27,7 @@ gets re-read every turn after. At a ~2k-token round trip and a 30-second
 cadence that's about 240k tokens an hour to learn one bit of information. On a
 long deploy the waiting eats the context the actual work needed.
 
-So I wrote [monitaurus](https://github.com/peter-trerotola/monitaurus), a Go
+So I wrote [montitaur](https://github.com/peter-trerotola/montitaur), a Go
 CLI that blocks until a condition is true and exits with a code saying what
 happened, plus a Claude Code plugin that wires it into the agent loop. MIT,
 single static binary.
@@ -41,7 +41,7 @@ process exits, so zero tokens are spent while nothing is happening.
    id you can refer to later:
 
    ```sh
-   monitaurus wait exec --cmd 'gh pr checks 1234 --json state' \
+   montitaur wait exec --cmd 'gh pr checks 1234 --json state' \
      --jq '.[] | select(.state == "SUCCESS")' \
      --run-id pr-1234 --timeout 30m
    ```
@@ -49,7 +49,7 @@ process exits, so zero tokens are spent while nothing is happening.
 2. Register it, so the `Stop` hook knows not to let the turn end early:
 
    ```sh
-   monitaurus hook register --run-id pr-1234 --note "pr 1234 checks" --deadline 30m
+   montitaur hook register --run-id pr-1234 --note "pr 1234 checks" --deadline 30m
    ```
 
 3. Keep working. The wait is a separate process; the agent is free.
@@ -61,10 +61,10 @@ process exits, so zero tokens are spent while nothing is happening.
 5. Acknowledge it, which releases the `Stop` hook:
 
    ```sh
-   monitaurus hook ack --run-id pr-1234
+   montitaur hook ack --run-id pr-1234
    ```
 
-`monitaurus hook list` shows what's outstanding.
+`montitaur hook list` shows what's outstanding.
 
 ### The two hooks, which are the actual point
 
@@ -74,19 +74,19 @@ then announces "I've kicked off the CI check!" and ends the turn, and the wait
 dies unobserved. With the hook installed:
 
 ```
-$ monitaurus hook register --run-id demo1 --note "demo wait" --deadline 10m
+$ montitaur hook register --run-id demo1 --note "demo wait" --deadline 10m
 registered wait demo1
 
-$ echo '{"session_id":"s1","stop_hook_active":false}' | monitaurus hook stop
-{"decision":"block","reason":"monitaurus: 1 wait is still outstanding — do not
+$ echo '{"session_id":"s1","stop_hook_active":false}' | montitaur hook stop
+{"decision":"block","reason":"montitaur: 1 wait is still outstanding — do not
 end the turn yet.\n  - run-id demo1: demo wait (deadline in 10m0s)\nCollect the
-result of the background `monitaurus wait` run, then record it with\n`monitaurus
+result of the background `montitaur wait` run, then record it with\n`montitaur
 hook ack --run-id demo1` before stopping."}
 
-$ monitaurus hook ack --run-id demo1
+$ montitaur hook ack --run-id demo1
 acked wait demo1
 
-$ echo '{"session_id":"s1","stop_hook_active":false}' | monitaurus hook stop
+$ echo '{"session_id":"s1","stop_hook_active":false}' | montitaur hook stop
 $ echo $?
 0
 ```
@@ -102,11 +102,11 @@ command that hand-rolls polling, and explains the replacement:
 ```
 $ echo '{"session_id":"s1","tool_name":"Bash","tool_input":{"command":
   "while true; do sleep 5; curl -s http://localhost:8080/ready; done"}}' \
-  | monitaurus hook pretooluse
+  | montitaur hook pretooluse
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny",
-"permissionDecisionReason":"monitaurus: this `while` loop sleeps and re-probes,
+"permissionDecisionReason":"montitaur: this `while` loop sleeps and re-probes,
 which burns tokens and wall-clock time waiting for something the shell could be
-told to wait for.\nUse `monitaurus wait` instead — it blocks until the condition
+told to wait for.\nUse `montitaur wait` instead — it blocks until the condition
 holds and exits 0 (124 on timeout), reporting what happened as one NDJSON
 event. ..."}}
 ```
@@ -116,7 +116,7 @@ agent meant to make. Denied: `while true; do sleep 5; curl ...; done`,
 `until gh pr checks; do sleep 10; done`, `for i in $(seq 1 60); do kubectl get
 pods; sleep 10; done`. Allowed: bare `sleep 5`, `go test ./...`,
 `while read -r line; do ...; done < input`, `kubectl wait --for=condition=ready
-pod/api --timeout=300s`, and of course `monitaurus wait ...`.
+pod/api --timeout=300s`, and of course `montitaur wait ...`.
 
 Both hooks **fail open**. A request that won't parse, a missing or corrupt
 registry, any other internal problem — exit 0, print nothing. A broken hook can
@@ -125,8 +125,8 @@ never break your session.
 ### Install
 
 ```sh
-go install github.com/peter-trerotola/monitaurus/cmd/monitaurus@latest
-monitaurus version
+go install github.com/peter-trerotola/montitaur/cmd/montitaur@latest
+montitaur version
 ```
 
 The hook commands shell out to the binary by name, so if you keep it somewhere
@@ -134,7 +134,7 @@ unusual, edit `hooks/hooks.json` to use an absolute path.
 
 Then install the plugin. `contrib/claude-code` **is** the plugin —
 `plugin.json` is its manifest and `hooks/hooks.json` is the hook wiring.
-Install it with `/plugin install monitaurus` from a marketplace serving that
+Install it with `/plugin install montitaur` from a marketplace serving that
 directory, or copy the directory into your own plugin location.
 
 To skip plugins entirely, copy the `hooks` block out of
@@ -146,30 +146,30 @@ does:
 {
   "hooks": {
     "Stop": [
-      { "hooks": [ { "type": "command", "command": "monitaurus hook stop", "timeout": 10 } ] }
+      { "hooks": [ { "type": "command", "command": "montitaur hook stop", "timeout": 10 } ] }
     ],
     "PreToolUse": [
       { "matcher": "Bash",
-        "hooks": [ { "type": "command", "command": "monitaurus hook pretooluse", "timeout": 10 } ] }
+        "hooks": [ { "type": "command", "command": "montitaur hook pretooluse", "timeout": 10 } ] }
     ]
   }
 }
 ```
 
-Confirm with `/hooks`, which should list `monitaurus hook stop` under `Stop`
-and `monitaurus hook pretooluse` under `PreToolUse`.
+Confirm with `/hooks`, which should list `montitaur hook stop` under `Stop`
+and `montitaur hook pretooluse` under `PreToolUse`.
 
 **Concurrent agents:** `hook register|ack|list` run in the agent's shell, where
 the runtime's session id isn't available, so they share one registry named
-`default` under `$XDG_STATE_HOME/monitaurus/hooks/`. The `Stop` hook reads both
+`default` under `$XDG_STATE_HOME/montitaur/hooks/`. The `Stop` hook reads both
 that shared registry and the one named after the session id it's handed. If you
-run several agents on one machine, set `MONITAURUS_HOOK_SESSION` (or pass
+run several agents on one machine, set `MONTITAUR_HOOK_SESSION` (or pass
 `--session-id`) per agent and the registries separate.
 
 ### If you'd rather have a tool call than a subprocess
 
 ```sh
-monitaurus serve            # MCP over stdio; --transport stdio is the default
+montitaur serve            # MCP over stdio; --transport stdio is the default
 ```
 
 Four tools: `watch_start` (returns a watch id immediately), `watch_result`
@@ -179,7 +179,7 @@ every wait the session started.
 
 ### What you can wait on
 
-Eight compiled-in sources (`monitaurus sources` prints them and their flags as
+Eight compiled-in sources (`montitaur sources` prints them and their flags as
 JSON): `file` (a path, directory or doublestar glob, via fsnotify),
 `exec` (run a command on an interval, match its output), `http` (poll an
 endpoint, match status and/or body), `sse` (hold a server-sent-events stream

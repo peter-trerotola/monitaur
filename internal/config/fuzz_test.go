@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/peter-trerotola/monitaurus/internal/config"
+	"github.com/peter-trerotola/montitaur/internal/config"
 )
 
 // FuzzParse checks the decoder's only real invariant: for any input it either

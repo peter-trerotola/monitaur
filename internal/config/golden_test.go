@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/peter-trerotola/monitaurus/internal/config"
+	"github.com/peter-trerotola/montitaur/internal/config"
 )
 
 // update rewrites the .err goldens from the current behaviour. Error text is

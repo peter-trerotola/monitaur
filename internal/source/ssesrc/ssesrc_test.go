@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/peter-trerotola/monitaurus/internal/source"
-	"github.com/peter-trerotola/monitaurus/internal/source/ssesrc"
-	"github.com/peter-trerotola/monitaurus/internal/testkit"
+	"github.com/peter-trerotola/montitaur/internal/source"
+	"github.com/peter-trerotola/montitaur/internal/source/ssesrc"
+	"github.com/peter-trerotola/montitaur/internal/testkit"
 )
 
 // testTimeout keeps every test well inside the two-second budget: a test that

@@ -1,7 +1,7 @@
 // Package control is the local supervision channel for a running wait.
 //
 // A run that keeps state under a run id also listens on a unix socket next to
-// its state file, and `monitaurus poke`, `ps` and `resume` talk to it. The
+// its state file, and `montitaur poke`, `ps` and `resume` talk to it. The
 // socket is the ONLY control path: nothing a source observes — no payload, no
 // webhook body, no chat message — can ever trigger a control action. Payloads
 // are data; the operator's own socket is the instruction channel.
@@ -93,7 +93,7 @@ func SocketPath(dir, runID string) string {
 	}
 	sum := sha256.Sum256([]byte(p))
 	return filepath.Join(os.TempDir(),
-		fmt.Sprintf("monitaurus-%d-%s.sock", os.Getuid(), hex.EncodeToString(sum[:8])))
+		fmt.Sprintf("montitaur-%d-%s.sock", os.Getuid(), hex.EncodeToString(sum[:8])))
 }
 
 // Handler answers one control request. It is called from the server's

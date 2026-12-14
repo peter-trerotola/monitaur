@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/peter-trerotola/monitaurus/internal/match"
-	"github.com/peter-trerotola/monitaurus/internal/source"
+	"github.com/peter-trerotola/montitaur/internal/match"
+	"github.com/peter-trerotola/montitaur/internal/source"
 )
 
 // substring is the minimal conforming matcher, present to keep the frozen

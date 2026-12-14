@@ -3,7 +3,7 @@ package engine
 import (
 	"testing"
 
-	"github.com/peter-trerotola/monitaurus/internal/event/state"
+	"github.com/peter-trerotola/montitaur/internal/event/state"
 )
 
 // TestRecurrenceCounts walks the counter: a first sighting is 1, a repeat

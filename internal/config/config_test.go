@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/peter-trerotola/monitaurus/internal/config"
+	"github.com/peter-trerotola/montitaur/internal/config"
 )
 
 const sample = `
@@ -78,7 +78,7 @@ func TestParseRejectsMalformedYAML(t *testing.T) {
 }
 
 func TestLoad(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "monitaurus.yaml")
+	path := filepath.Join(t.TempDir(), "montitaur.yaml")
 	if err := os.WriteFile(path, []byte(sample), 0o600); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestLoadMissingFile(t *testing.T) {
 
 // TestLoadJSONByExtension checks that the extension picks the syntax.
 func TestLoadJSONByExtension(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "monitaurus.json")
+	path := filepath.Join(t.TempDir(), "montitaur.json")
 	body := `{"conditions":{"ready":{"source":"file","path":"/tmp/ready"}}}`
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatalf("WriteFile: %v", err)
@@ -265,7 +265,7 @@ func TestSecretHeuristicAcceptsOrdinaryValues(t *testing.T) {
 		"build-2024-01-02-release-candidate",
 		"no-cache",
 		"a-very-long-lowercase-header-value-without-digits",
-		"monitaurus-integration-test-run-0001",
+		"montitaur-integration-test-run-0001",
 	}
 	for i, v := range ordinary {
 		doc := "conditions:\n  c:\n    source: http\n    url: https://example.com/\n    regex: ok\n    headers:\n      X-Test: '" + v + "'\n"

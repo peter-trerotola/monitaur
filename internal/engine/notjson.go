@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/peter-trerotola/monitaurus/internal/match"
+	"github.com/peter-trerotola/montitaur/internal/match"
 )
 
 // NonJSONFatalAfter is how many consecutive undecodable bodies end a run whose

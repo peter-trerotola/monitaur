@@ -87,7 +87,7 @@ conditions:
 
   tag-pushed:
     source: github
-    repo: peter-trerotola/monitaurus
+    repo: peter-trerotola/montitaur
     token: file:/run/secrets/gh
     jq: .ref == "refs/tags/v1.0.0"
     negate: false

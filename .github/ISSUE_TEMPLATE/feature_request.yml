@@ -1,11 +1,11 @@
 name: Feature request
-description: Something monitaurus should be able to wait for, or report, and cannot.
+description: Something montitaur should be able to wait for, or report, and cannot.
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        monitaurus stays narrow on purpose: it devours event streams and emits
+        montitaur stays narrow on purpose: it devours event streams and emits
         only the matching events. The strongest requests are the ones that make
         it better at exactly that.
 
@@ -64,7 +64,7 @@ body:
       label: Agent-harness context
       description: >-
         Which harness is doing the waiting — Claude Code, another agent
-        framework, a CI job, a shell script? How is monitaurus invoked from it,
+        framework, a CI job, a shell script? How is montitaur invoked from it,
         and what does the harness do with the NDJSON line it gets back? This
         context decides a lot about the right shape for a feature.
       placeholder: |

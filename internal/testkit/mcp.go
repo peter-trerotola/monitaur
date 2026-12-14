@@ -19,7 +19,7 @@ import (
 // MCPStubEnv is the environment variable carrying a fake MCP server's script.
 // Its presence tells [RunMCPStub] that this process was started as a server
 // rather than as a test run.
-const MCPStubEnv = "MONITAURUS_MCP_STUB"
+const MCPStubEnv = "MONTITAUR_MCP_STUB"
 
 // MCPResult is one scripted answer to a tools/call.
 type MCPResult struct {

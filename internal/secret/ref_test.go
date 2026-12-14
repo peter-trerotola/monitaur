@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/peter-trerotola/monitaurus/internal/event"
-	"github.com/peter-trerotola/monitaurus/internal/secret"
+	"github.com/peter-trerotola/montitaur/internal/event"
+	"github.com/peter-trerotola/montitaur/internal/secret"
 	"github.com/zalando/go-keyring"
 )
 
@@ -32,16 +32,16 @@ func (f fakeKeyring) Get(service, key string) (string, error) {
 }
 
 func TestStoreResolveEnv(t *testing.T) {
-	t.Setenv("MONITAURUS_REF_TOKEN", "ghp_fromenv")
+	t.Setenv("MONTITAUR_REF_TOKEN", "ghp_fromenv")
 	s := secret.NewStore(nil)
-	got, err := s.Resolve("env:MONITAURUS_REF_TOKEN")
+	got, err := s.Resolve("env:MONTITAUR_REF_TOKEN")
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
-	if got.Value != "ghp_fromenv" || got.Name != "MONITAURUS_REF_TOKEN" {
+	if got.Value != "ghp_fromenv" || got.Name != "MONTITAUR_REF_TOKEN" {
 		t.Errorf("Resolve = %+v", got)
 	}
-	if got.Ref() != "env:MONITAURUS_REF_TOKEN" {
+	if got.Ref() != "env:MONTITAUR_REF_TOKEN" {
 		t.Errorf("Ref = %q", got.Ref())
 	}
 	if got.Warning != nil {
@@ -50,8 +50,8 @@ func TestStoreResolveEnv(t *testing.T) {
 }
 
 func TestStoreDefaultSchemeIsEnv(t *testing.T) {
-	t.Setenv("MONITAURUS_REF_TOKEN", "bare")
-	got, err := secret.NewStore(nil).Resolve("MONITAURUS_REF_TOKEN")
+	t.Setenv("MONTITAUR_REF_TOKEN", "bare")
+	got, err := secret.NewStore(nil).Resolve("MONTITAUR_REF_TOKEN")
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
@@ -61,7 +61,7 @@ func TestStoreDefaultSchemeIsEnv(t *testing.T) {
 }
 
 func TestStoreMissingEnvIsNotFound(t *testing.T) {
-	_, err := secret.NewStore(nil).Resolve("env:MONITAURUS_REF_NEVER_SET")
+	_, err := secret.NewStore(nil).Resolve("env:MONTITAUR_REF_NEVER_SET")
 	if !errors.Is(err, secret.ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
@@ -333,10 +333,10 @@ func TestStoreEmptyLocator(t *testing.T) {
 }
 
 func TestResolveAllUsesCallerNames(t *testing.T) {
-	t.Setenv("MONITAURUS_REF_A", "aaa")
+	t.Setenv("MONTITAUR_REF_A", "aaa")
 	s := secret.NewStore(nil)
 	got, err := s.ResolveAll(map[string]string{
-		"github": "env:MONITAURUS_REF_A",
+		"github": "env:MONTITAUR_REF_A",
 		"api":    "literal:xoxb-123",
 	})
 	if err != nil {
@@ -354,7 +354,7 @@ func TestResolveAllUsesCallerNames(t *testing.T) {
 }
 
 func TestResolveAllReportsWhichSecretFailed(t *testing.T) {
-	_, err := secret.NewStore(nil).ResolveAll(map[string]string{"github": "env:MONITAURUS_REF_NEVER_SET"})
+	_, err := secret.NewStore(nil).ResolveAll(map[string]string{"github": "env:MONTITAUR_REF_NEVER_SET"})
 	if err == nil {
 		t.Fatal("want an error")
 	}
@@ -367,9 +367,9 @@ func TestResolveAllReportsWhichSecretFailed(t *testing.T) {
 }
 
 func TestRegisterWithRedactor(t *testing.T) {
-	t.Setenv("MONITAURUS_REF_A", "super-secret-value")
+	t.Setenv("MONTITAUR_REF_A", "super-secret-value")
 	s := secret.NewStore(nil)
-	if _, err := s.ResolveAll(map[string]string{"github": "env:MONITAURUS_REF_A"}); err != nil {
+	if _, err := s.ResolveAll(map[string]string{"github": "env:MONTITAUR_REF_A"}); err != nil {
 		t.Fatalf("ResolveAll: %v", err)
 	}
 	r := event.NewRedactor()
@@ -421,10 +421,10 @@ func TestLooksLikeLiteralSecret(t *testing.T) {
 		{"short", false},
 		{"env:GITHUB_TOKEN", false},
 		{"keychain:github/token", false},
-		{"file:~/.config/monitaurus/token", false},
+		{"file:~/.config/montitaur/token", false},
 		{"https://example.com/webhooks/abc", false},
 		{"the quick brown fox jumped over it", false},
-		{"MONITAURUS_GITHUB_TOKEN", false},
+		{"MONTITAUR_GITHUB_TOKEN", false},
 		{"ghp_16CharactersOK", true},
 		{"github_pat_11ABCDEFG0abcdefg", true},
 		{"xoxb-notarealtoken-abcdefghijkl", true},

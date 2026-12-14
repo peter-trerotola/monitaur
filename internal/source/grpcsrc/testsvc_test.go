@@ -21,7 +21,7 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/dynamicpb"
 
-	"github.com/peter-trerotola/monitaurus/internal/testkit"
+	"github.com/peter-trerotola/montitaur/internal/testkit"
 )
 
 // The test service is described by a descriptor built here rather than by
@@ -30,8 +30,8 @@ import (
 // reflection and written out as a FileDescriptorSet, so both resolution paths
 // see exactly the same proto.
 const (
-	testPkg  = "monitaurus.grpcsrc.testsvc"
-	testFile = "monitaurus/grpcsrc/testsvc.proto"
+	testPkg  = "montitaur.grpcsrc.testsvc"
+	testFile = "montitaur/grpcsrc/testsvc.proto"
 	testSvc  = testPkg + ".TestSvc"
 )
 

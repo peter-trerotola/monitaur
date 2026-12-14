@@ -12,7 +12,7 @@ import (
 // ExecStubEnv is the environment variable carrying a scripted command's
 // behaviour. Its presence tells [RunExecStub] that this process was started as
 // a stub rather than as a test run.
-const ExecStubEnv = "MONITAURUS_EXEC_STUB"
+const ExecStubEnv = "MONTITAUR_EXEC_STUB"
 
 // ExecScript describes how a stubbed external command should behave.
 type ExecScript struct {

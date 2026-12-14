@@ -1,4 +1,4 @@
-// Package mcp exposes monitaurus as a Model Context Protocol server, so an
+// Package mcp exposes montitaur as a Model Context Protocol server, so an
 // agent can call `wait` as a tool instead of shelling out to the binary.
 //
 // The server speaks JSON-RPC 2.0 over stdio with newline-delimited messages,
@@ -18,18 +18,18 @@
 // The package deliberately knows nothing about how a run is assembled from a
 // document: the command layer injects a [RunFunc] that walks the same
 // config -> secrets -> matchers -> sources path the CLI does, which is both
-// what keeps secret resolution and redaction identical to `monitaurus wait`
+// what keeps secret resolution and redaction identical to `montitaur wait`
 // and what keeps the import graph pointing one way (see internal/arch).
 //
 // # A note on the two "mcp" packages
 //
-// monitaurus sits on both ends of this protocol, and the two packages are
+// montitaur sits on both ends of this protocol, and the two packages are
 // named for what they do rather than for the protocol they share:
 //
-//   - internal/mcp, this package, is the *server* role: monitaurus exposed as
+//   - internal/mcp, this package, is the *server* role: montitaur exposed as
 //     an MCP server, so an agent can call `wait` as a tool.
 //   - internal/source/mcpsrc is the *client* role: somebody else's MCP server
-//     called as an event source, which is `monitaurus wait mcp`.
+//     called as an event source, which is `montitaur wait mcp`.
 //
 // The asymmetry in the names — `mcp` here, `mcpsrc` there — is the suffix
 // every source package carries (httpsrc, ghsrc, filesrc), not a statement

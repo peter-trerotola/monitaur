@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/peter-trerotola/monitaurus/internal/source"
-	"github.com/peter-trerotola/monitaurus/internal/source/webhooksrc"
+	"github.com/peter-trerotola/montitaur/internal/source"
+	"github.com/peter-trerotola/montitaur/internal/source/webhooksrc"
 )
 
 // testTimeout keeps every test well inside the suite's budget: a test that has

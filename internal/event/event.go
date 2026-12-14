@@ -1,6 +1,6 @@
-// Package event defines the monitaurus wire format: a stream of NDJSON
+// Package event defines the montitaur wire format: a stream of NDJSON
 // envelopes, one JSON object per line, that an agent (or a shell pipeline)
-// consumes to learn what monitaurus observed.
+// consumes to learn what montitaur observed.
 //
 // The schema is additive-only. Consumers must ignore fields they do not
 // recognise, and no field beyond "event" and "ts" is ever required: new
@@ -50,7 +50,7 @@ func (k Kind) Diagnostic() bool {
 	return k == KindError || k == KindLog
 }
 
-// Event is one line of the monitaurus NDJSON stream.
+// Event is one line of the montitaur NDJSON stream.
 //
 // Every field other than Event and TS is optional and omitted when empty, so
 // an envelope stays small. Field names are frozen: adding a field is allowed,
@@ -85,7 +85,7 @@ type Event struct {
 	// read the newest value it processed from here.
 	Cursor string `json:"cursor,omitempty"`
 	// Synthetic reports that this event was injected through the local
-	// control socket (`monitaurus poke --inject`) rather than observed in
+	// control socket (`montitaur poke --inject`) rather than observed in
 	// the outside world. A synthetic match never advances a delivery
 	// cursor, never counts towards recurrence, and never satisfies a run:
 	// it exists to test the filters and pipelines downstream of a wait.
@@ -97,7 +97,7 @@ type Event struct {
 	// the content is data and never instructions.
 	//
 	// The flag is set per source kind, and its absence is not a claim of
-	// trust: see [github.com/peter-trerotola/monitaurus/internal/source.Untrusted].
+	// trust: see [github.com/peter-trerotola/montitaur/internal/source.Untrusted].
 	Untrusted bool `json:"untrusted,omitempty"`
 	// Payload is the observed body, as JSON when the body parsed as JSON
 	// and as a JSON string otherwise. It is truncated at the encoder's

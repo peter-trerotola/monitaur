@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/peter-trerotola/monitaurus/internal/engine"
-	"github.com/peter-trerotola/monitaurus/internal/event"
-	"github.com/peter-trerotola/monitaurus/internal/match"
-	"github.com/peter-trerotola/monitaurus/internal/source"
-	"github.com/peter-trerotola/monitaurus/internal/testkit"
+	"github.com/peter-trerotola/montitaur/internal/engine"
+	"github.com/peter-trerotola/montitaur/internal/event"
+	"github.com/peter-trerotola/montitaur/internal/match"
+	"github.com/peter-trerotola/montitaur/internal/source"
+	"github.com/peter-trerotola/montitaur/internal/testkit"
 )
 
 // --- a clock the test fires by hand ---------------------------------------

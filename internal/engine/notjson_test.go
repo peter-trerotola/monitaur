@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/peter-trerotola/monitaurus/internal/engine"
-	"github.com/peter-trerotola/monitaurus/internal/event"
-	"github.com/peter-trerotola/monitaurus/internal/match"
+	"github.com/peter-trerotola/montitaur/internal/engine"
+	"github.com/peter-trerotola/montitaur/internal/event"
+	"github.com/peter-trerotola/montitaur/internal/match"
 )
 
 // These pin the second half of the reported defect: a `--jq` matcher pointed

@@ -1,4 +1,4 @@
-// Package state persists a monitaurus run's delivery state so that a run that
+// Package state persists a montitaur run's delivery state so that a run that
 // is killed mid-flight can resume without losing or duplicating events.
 //
 // The guarantee is at-least-once delivery with an acknowledgement cursor. For
@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/peter-trerotola/monitaurus/internal/event"
+	"github.com/peter-trerotola/montitaur/internal/event"
 )
 
 // Version is the state-file schema version. It is written to every file so a
@@ -92,17 +92,17 @@ type Fingerprint struct {
 	FirstSeen string `json:"first_seen,omitempty"`
 }
 
-// DefaultDir returns the directory monitaurus keeps run state in:
-// $XDG_STATE_HOME/monitaurus, falling back to ~/.local/state/monitaurus.
+// DefaultDir returns the directory montitaur keeps run state in:
+// $XDG_STATE_HOME/montitaur, falling back to ~/.local/state/montitaur.
 func DefaultDir() (string, error) {
 	if base := os.Getenv("XDG_STATE_HOME"); base != "" {
-		return filepath.Join(base, "monitaurus"), nil
+		return filepath.Join(base, "montitaur"), nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("locate home directory: %w", err)
 	}
-	return filepath.Join(home, ".local", "state", "monitaurus"), nil
+	return filepath.Join(home, ".local", "state", "montitaur"), nil
 }
 
 // Store is a run's state file plus the in-memory copy of its contents. It is

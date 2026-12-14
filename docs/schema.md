@@ -3,9 +3,9 @@ layout: default
 title: Wire format
 ---
 
-# The monitaurus wire format
+# The montitaur wire format
 
-Everything monitaurus reports is NDJSON: one JSON object per line, one line per
+Everything montitaur reports is NDJSON: one JSON object per line, one line per
 event. Event-stream kinds (`open`, `match`, `keepalive`, `done`) go to stdout.
 Diagnostic kinds (`log`, `error`) go to stderr. That split is the whole reason
 stdout can be piped into a parser while a human still watches the noise.
@@ -32,14 +32,14 @@ that can produce one. A release may remove a source, and that is a breaking
 change announced as one, with a major version behind it — the `source` field
 is still a string, still present on every `match`, and a consumer that reads it
 as a string keeps working. It is only a consumer that *enumerates* the legal
-values of `source` that can break, which is why `monitaurus sources` is the
+values of `source` that can break, which is why `montitaur sources` is the
 authority on that set rather than this document.
 
 **v2.0.0 removed the `slack` source.** Slack is waited on through the `mcp`
 source now, which reaches it — and every other service with an MCP server —
 through one uniform surface, with no custom Slack app to create. A `match`
 produced by that path carries `"source":"mcp"` and a `target` of
-`tool@server`. `monitaurus wait slack` still exists as a signpost: it exits 2
+`tool@server`. `montitaur wait slack` still exists as a signpost: it exits 2
 and names the replacement. See
 [the cookbook](cookbook.md#wait-on-any-mcp-server) for the migration.
 
@@ -52,13 +52,13 @@ and names the replacement. See
 | `seq` | number | `match` | Monotonic sequence number, from 1. The only kind that carries one; it is what `--ack N` acknowledges. |
 | `replay` | bool | `match` | `true` when this event was produced by an earlier run and is being re-emitted from persisted state. Absent means `false`. |
 | `condition` | string | `open`, `match`, `error` | On `match`, the condition's name (`--name`, or `default`). On `open`, every declared condition name joined by commas. |
-| `source` | string | `match` | The source kind that observed it, as listed by `monitaurus sources`. |
+| `source` | string | `match` | The source kind that observed it, as listed by `montitaur sources`. |
 | `target` | string | `match` | The specific thing observed: the file path, the command line, the URL, the channel. |
 | `matched` | object | `match` | Which conditions this observation satisfied, as condition name → `"true"`. A single-condition run reports `{"default":"true"}`. |
 | `extracted` | object | `match`, `error` | Named values pulled out of the observation by `--extract`, plus the engine-owned keys below. All values are strings. |
 | `item_key` | string | `match` | The identity of the item this event reports, when the condition splits a polled payload into items (`--items`/`--key`). It is what "already delivered" is decided on. |
 | `cursor` | string | `match`, `log` | The orderable high-water mark `--cursor` extracted from this item. On the baseline `log` line, the mark the first poll established. |
-| `untrusted` | bool | `match` | `true` when this event's content was authored by somebody other than the operator — a chat message, a webhook body, a `NOTIFY` payload, an HTTP response. Absent means monitaurus **cannot classify** the source, not that the content is trusted: see [the classification table](security.md#who-can-write-each-sources-payload). |
+| `untrusted` | bool | `match` | `true` when this event's content was authored by somebody other than the operator — a chat message, a webhook body, a `NOTIFY` payload, an HTTP response. Absent means montitaur **cannot classify** the source, not that the content is trusted: see [the classification table](security.md#who-can-write-each-sources-payload). |
 | `payload` | any | `match` | The observed body: the parsed JSON when the body was JSON, a JSON string otherwise. Omitted for a body-less observation, and replaced by a truncation marker past the payload ceiling. |
 | `message` | string | `log`, `error` | Human-readable diagnostic text. |
 | `exit_code` | number | `done` | The process exit status. Always emitted on `done`, including the value `0`. |
@@ -106,7 +106,7 @@ The narrowing applies everywhere the body could otherwise appear, the
 `--payload extracted` has no body on disk to replay later.
 
 An `--absent` event carries no payload in any mode: the silence is
-monitaurus's own observation, not somebody's content.
+montitaur's own observation, not somebody's content.
 
 ### The `mcp` source's payload
 
@@ -149,7 +149,7 @@ without parsing anything.
 | Code | Name | Meaning |
 | --- | --- | --- |
 | 0 | matched | The wait was satisfied, or `watch` was stopped by SIGINT/SIGTERM and flushed cleanly. |
-| 1 | runtime error | Something failed that was neither your configuration nor a source giving up — in practice, a stream monitaurus could not write to. |
+| 1 | runtime error | Something failed that was neither your configuration nor a source giving up — in practice, a stream montitaur could not write to. |
 | 2 | usage | The invocation or the configuration was invalid. **Nothing was observed.** A bad flag, an unparseable config, a matcher that will not compile, a credential that will not resolve, and a source this build does not have all land here. |
 | 3 | source fatal | A source reported an unrecoverable failure: credentials the server refused twice, a target whose parent directory does not exist, a command that cannot be started. Retrying is futile. |
 | 75 | resumable timeout | The run timed out with `--resumable` set. Run state was kept on disk; resume with the same `--run-id`. Mirrors `EX_TEMPFAIL` from `sysexits.h`. |
@@ -160,7 +160,7 @@ A retryable failure is *not* an exit code. A refused connection produces an
 or 124 depending on whether the target eventually answered:
 
 ```console
-$ monitaurus wait http --url http://127.0.0.1:1/x --status 200 --timeout 2s
+$ montitaur wait http --url http://127.0.0.1:1/x --status 200 --timeout 2s
 {"event":"open","ts":"2026-12-11T03:50:02.912125Z","condition":"default"}
 {"event":"done","ts":"2026-12-11T03:50:04.914427Z","exit_code":124,"reason":"timeout"}
 $ echo $?
@@ -179,8 +179,8 @@ Delivery is at-least-once with an acknowledgement cursor. The guarantee is that
 a crash costs you a duplicate, never a lost event.
 
 A run keeps state on disk when it is given `--run-id`, `--resumable` or
-`--ack`. State lives in `$XDG_STATE_HOME/monitaurus/<run-id>.json`, falling
-back to `~/.local/state/monitaurus/`. For every match the store assigns the
+`--ack`. State lives in `$XDG_STATE_HOME/montitaur/<run-id>.json`, falling
+back to `~/.local/state/montitaur/`. For every match the store assigns the
 next `seq`, appends the event to the unacknowledged list and fsyncs **before**
 the line is written to stdout. On the next run with the same `--run-id`,
 anything still unacknowledged is re-emitted with `"replay":true`, and you
@@ -192,7 +192,7 @@ processed.
 A resumable run that finds nothing keeps its state and exits 75:
 
 ```console
-$ monitaurus wait file --path /tmp/r.log --regex 'READY' --resumable --run-id demo-1 --timeout 2s
+$ montitaur wait file --path /tmp/r.log --regex 'READY' --resumable --run-id demo-1 --timeout 2s
 {"event":"open","ts":"2026-12-11T03:50:38.243275Z","condition":"default"}
 {"event":"done","ts":"2026-12-11T03:50:40.245653Z","exit_code":75,"reason":"timeout (state kept, resumable)"}
 $ echo $?
@@ -203,7 +203,7 @@ Resume it with the same id. This time the line appears, so `seq` 1 is assigned,
 checkpointed and printed:
 
 ```console
-$ monitaurus wait file --path /tmp/r.log --regex 'READY' --resumable --run-id demo-1 --timeout 5s
+$ montitaur wait file --path /tmp/r.log --regex 'READY' --resumable --run-id demo-1 --timeout 5s
 {"event":"open","ts":"2026-12-11T03:50:40.270204Z","condition":"default"}
 {"event":"match","ts":"2026-12-11T03:50:41.297905Z","seq":1,"condition":"default","source":"file","target":"/tmp/r.log","matched":{"default":"true"},"payload":"READY"}
 {"event":"done","ts":"2026-12-11T03:50:41.314781Z","exit_code":0,"reason":"matched"}
@@ -219,7 +219,7 @@ Pretend the consumer died before reading that line. The next run with the same
 id replays it, before observing anything new:
 
 ```console
-$ monitaurus wait file --path /tmp/r.log --regex 'NEVER' --resumable --run-id demo-1 --timeout 2s
+$ montitaur wait file --path /tmp/r.log --regex 'NEVER' --resumable --run-id demo-1 --timeout 2s
 {"event":"open","ts":"2026-12-11T03:50:41.340634Z","condition":"default"}
 {"event":"match","ts":"2026-12-11T03:50:41.297905Z","seq":1,"replay":true,"condition":"default","source":"file","target":"/tmp/r.log","matched":{"default":"true"},"payload":"READY"}
 {"event":"done","ts":"2026-12-11T03:50:43.342629Z","exit_code":75,"reason":"timeout (state kept, resumable)"}
@@ -229,7 +229,7 @@ Note that `ts` on a replayed event is the *original* timestamp, not the time of
 the replay. Now acknowledge it, and the replay stops for good:
 
 ```console
-$ monitaurus wait file --path /tmp/r.log --regex 'NEVER' --resumable --run-id demo-1 --ack 1 --timeout 2s
+$ montitaur wait file --path /tmp/r.log --regex 'NEVER' --resumable --run-id demo-1 --ack 1 --timeout 2s
 {"event":"open","ts":"2026-12-11T03:50:43.355861Z","condition":"default"}
 {"event":"done","ts":"2026-12-11T03:50:45.372154Z","exit_code":75,"reason":"timeout (state kept, resumable)"}
 ```
@@ -447,7 +447,7 @@ resolved, and a set that does not match refuses to start with **exit 2**.
 
 The sample may be a whole payload or a single item; with `--items` set the
 matchers are tried against the sample and against each item it splits into, and
-matching either is enough. The evaluation is the same one `monitaurus match`
+matching either is enough. The evaluation is the same one `montitaur match`
 performs, so a filter that proves here behaves identically at run time.
 
 ## Conditions, counts and modes

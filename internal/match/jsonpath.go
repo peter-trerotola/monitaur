@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/ohler55/ojg/jp"
-	"github.com/peter-trerotola/monitaurus/internal/source"
+	"github.com/peter-trerotola/montitaur/internal/source"
 )
 
 // JSONPathSpec describes a [JSONPathMatcher].

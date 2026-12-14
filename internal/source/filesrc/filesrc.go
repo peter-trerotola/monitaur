@@ -33,8 +33,8 @@ import (
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/fsnotify/fsnotify"
 
-	"github.com/peter-trerotola/monitaurus/internal/clock"
-	"github.com/peter-trerotola/monitaurus/internal/source"
+	"github.com/peter-trerotola/montitaur/internal/clock"
+	"github.com/peter-trerotola/montitaur/internal/source"
 )
 
 // Kind is the value every observation carries in [source.Observation.Source].

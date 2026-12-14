@@ -1,18 +1,18 @@
-# monitaurus
+# montitaur
 
 **🦖 The dinosaur that eats everything and spits out only what you want.**
-monitaurus devours every event stream it can reach — **any MCP server's tools**,
+montitaur devours every event stream it can reach — **any MCP server's tools**,
 http, files, commands, sse, websockets, grpc, github, Postgres `LISTEN` and
 inbound webhooks — and emits only the events that match, as NDJSON.
 
-[![CI](https://github.com/peter-trerotola/monitaurus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/peter-trerotola/monitaurus/actions/workflows/ci.yml)
-[![Go Reference](https://pkg.go.dev/badge/github.com/peter-trerotola/monitaurus.svg)](https://pkg.go.dev/github.com/peter-trerotola/monitaurus)
-[![Release](https://img.shields.io/github/v/release/peter-trerotola/monitaurus?sort=semver)](https://github.com/peter-trerotola/monitaurus/releases/latest)
+[![CI](https://github.com/peter-trerotola/montitaur/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/peter-trerotola/montitaur/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/peter-trerotola/montitaur.svg)](https://pkg.go.dev/github.com/peter-trerotola/montitaur)
+[![Release](https://img.shields.io/github/v/release/peter-trerotola/montitaur?sort=semver)](https://github.com/peter-trerotola/montitaur/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Wait for external events without burning agent tokens.
 
-`monitaurus` is a single-binary Go CLI that blocks until something happens in
+`montitaur` is a single-binary Go CLI that blocks until something happens in
 the outside world — someone replies in Slack, a Linear issue closes, an HTTP
 endpoint answers, a file grows a line — and then reports what happened as one
 NDJSON event. An agent pays for the answer instead of paying for a polling
@@ -29,7 +29,7 @@ agent already has configured. The first poll baselines the backlog, so nothing
 is replayed; the next new message ends the wait:
 
 ```console
-$ monitaurus wait mcp --config-ref ~/.claude.json#slack \
+$ montitaur wait mcp --config-ref ~/.claude.json#slack \
     --tool get_channel_history --args '{"channel_id":"C0123ABCD"}' \
     --items '.messages[]' --key .ts --cursor .ts --emit new \
     --timeout 4h
@@ -47,7 +47,7 @@ same four flags work against any tool that returns a list — see
 Or wait for a line to appear in a log file:
 
 ```console
-$ monitaurus wait file --path /tmp/app.log --regex 'ERROR' --timeout 10m
+$ montitaur wait file --path /tmp/app.log --regex 'ERROR' --timeout 10m
 {"event":"open","ts":"2026-12-11T03:49:24.858496Z","condition":"default"}
 {"event":"match","ts":"2026-12-11T03:49:26.194549Z","seq":1,"condition":"default","source":"file","target":"/tmp/app.log","matched":{"default":"true"},"payload":"ERROR boom"}
 {"event":"done","ts":"2026-12-11T03:49:26.194597Z","exit_code":0,"reason":"matched"}
@@ -59,7 +59,7 @@ Wait for a pull request's checks to go green, by running `gh` on an interval
 and asking a jq question about its output:
 
 ```console
-$ monitaurus wait exec \
+$ montitaur wait exec \
     --cmd 'gh pr checks 1234 --json name,state' \
     --jq 'length > 0 and all(.[]; .state == "SUCCESS")' \
     --extract name='.[0].name' \
@@ -76,21 +76,21 @@ nothing else changes about how you read it.
 
 ## Four kinds of vigilance
 
-Waiting is not one question. monitaurus answers four, and the last three are
+Waiting is not one question. montitaur answers four, and the last three are
 the ones a polling loop cannot express at all:
 
 ```sh
 # presence — the thing happened
-monitaurus wait file --path app.log --regex ERROR
+montitaur wait file --path app.log --regex ERROR
 
 # absence — the thing did NOT happen, and that is the news
-monitaurus wait exec --cmd 'gh run list --limit 1 --json status' --jq '.[0].status=="completed"' --absent --window 30m
+montitaur wait exec --cmd 'gh run list --limit 1 --json status' --jq '.[0].status=="completed"' --absent --window 30m
 
 # rate — it happened enough times to matter
-monitaurus wait file --path app.log --regex ERROR --min-count 5 --window 10m
+montitaur wait file --path app.log --regex ERROR --min-count 5 --window 10m
 
 # push — it came to us; nothing polled anything
-monitaurus wait pg --dsn env:DATABASE_URL --listen deploys --jq '.env=="prod"'
+montitaur wait pg --dsn env:DATABASE_URL --listen deploys --jq '.env=="prod"'
 ```
 
 `--absent` fires when nothing matched for a whole window and any match resets
@@ -102,27 +102,27 @@ push ones included.
 ## Install
 
 ```sh
-go install github.com/peter-trerotola/monitaurus/cmd/monitaurus@latest
-monitaurus version
+go install github.com/peter-trerotola/montitaur/cmd/montitaur@latest
+montitaur version
 ```
 
 Other channels, all built by the release pipeline:
 
 ```sh
 # Homebrew (available at v1.0 — the tap is published with the first release)
-brew install peter-trerotola/monitaurus/monitaurus
+brew install peter-trerotola/montitaur/montitaur
 
 # Docker (available at v1.0)
-docker run --rm ghcr.io/peter-trerotola/monitaurus:latest version
+docker run --rm ghcr.io/peter-trerotola/montitaur:latest version
 
 # Debian/Ubuntu (available at v1.0)
-sudo dpkg -i monitaurus_linux_amd64.deb
+sudo dpkg -i montitaur_linux_amd64.deb
 
 # Fedora/RHEL (available at v1.0)
-sudo rpm -i monitaurus_linux_amd64.rpm
+sudo rpm -i montitaur_linux_amd64.rpm
 
 # Windows, Scoop (available at v1.0)
-scoop bucket add monitaurus https://github.com/peter-trerotola/scoop-monitaurus && scoop install monitaurus
+scoop bucket add montitaur https://github.com/peter-trerotola/scoop-montitaur && scoop install montitaur
 ```
 
 `go install` works today against any commit. The Homebrew tap, the Scoop
@@ -134,18 +134,18 @@ release fixes.
 ## Commands
 
 ```sh
-monitaurus wait  <source> [flags]   # block until a condition holds, then exit
-monitaurus watch <source> [flags]   # report every match until stopped
-monitaurus wait -c run.yaml --any   # the same, from a config file
-monitaurus match --jq '.ok'         # try a matcher set on a sample, right now
-monitaurus check -c run.yaml        # validate a config file, run nothing
-monitaurus poke <run-id> --check    # control a live wait from another terminal
-monitaurus ps                       # list live and resumable waits
-monitaurus resume <run-id>          # re-arm a stopped wait from its record
-monitaurus sources                  # the compiled-in sources, as JSON
-monitaurus skill                    # print the agent guide; `install` writes it
-monitaurus hook pretooluse          # answer an agent hook on stdin
-monitaurus serve                    # MCP over stdio
+montitaur wait  <source> [flags]   # block until a condition holds, then exit
+montitaur watch <source> [flags]   # report every match until stopped
+montitaur wait -c run.yaml --any   # the same, from a config file
+montitaur match --jq '.ok'         # try a matcher set on a sample, right now
+montitaur check -c run.yaml        # validate a config file, run nothing
+montitaur poke <run-id> --check    # control a live wait from another terminal
+montitaur ps                       # list live and resumable waits
+montitaur resume <run-id>          # re-arm a stopped wait from its record
+montitaur sources                  # the compiled-in sources, as JSON
+montitaur skill                    # print the agent guide; `install` writes it
+montitaur hook pretooluse          # answer an agent hook on stdin
+montitaur serve                    # MCP over stdio
 ```
 
 `match` is the one command that observes nothing: it answers the question a
@@ -162,15 +162,15 @@ to that record — there is **no daemon**; each run supervises itself and the
 commands below are ordinary one-shot processes.
 
 ```sh
-monitaurus poke deploy --check          # poll NOW, skip the rest of the interval
-monitaurus poke deploy --stop           # graceful stop: exit 75, state kept
-monitaurus poke deploy --reset --yes    # forget the delivery cursor (destructive)
-monitaurus poke deploy --inject '{"state":"done"}'  # synthetic event for testing
-monitaurus ps                           # live and resumable waits, as a table
-monitaurus ps --json                    # the same, one NDJSON object per run
-monitaurus resume deploy                # re-arm from the recorded argv
-monitaurus resume --all                 # re-arm everything (what a boot unit runs)
-monitaurus resume --all --dry-run       # show what would be re-armed
+montitaur poke deploy --check          # poll NOW, skip the rest of the interval
+montitaur poke deploy --stop           # graceful stop: exit 75, state kept
+montitaur poke deploy --reset --yes    # forget the delivery cursor (destructive)
+montitaur poke deploy --inject '{"state":"done"}'  # synthetic event for testing
+montitaur ps                           # live and resumable waits, as a table
+montitaur ps --json                    # the same, one NDJSON object per run
+montitaur resume deploy                # re-arm from the recorded argv
+montitaur resume --all                 # re-arm everything (what a boot unit runs)
+montitaur resume --all --dry-run       # show what would be re-armed
 ```
 
 An injected event travels the normal matcher path but is marked
@@ -198,13 +198,13 @@ Two levels of integration, both optional:
 command, done:
 
 ```
-monitaurus skill install
+montitaur skill install
 ```
 
-That writes the guide to `~/.claude/skills/monitaurus/SKILL.md`, where
+That writes the guide to `~/.claude/skills/montitaur/SKILL.md`, where
 Claude Code picks it up automatically in every project. Read it first
-with `monitaurus skill`, and update it after upgrades with
-`monitaurus skill install --force`.
+with `montitaur skill`, and update it after upgrades with
+`montitaur skill install --force`.
 
 **The full plugin** — the skill plus two hooks: a Stop hook that keeps
 the agent's turn alive while a registered wait is unacknowledged, and a
@@ -218,20 +218,20 @@ A polling loop is paid for in tokens. `while true; do gh pr checks; sleep 30;
 done` run from inside an agent is not one cheap shell command — it is a tool
 call per probe, each one carrying its output back into the context window, each
 one a turn the model has to read and decide about. A twenty-minute CI run at a
-30-second cadence is forty round trips to learn one fact. monitaurus makes that
+30-second cadence is forty round trips to learn one fact. montitaur makes that
 one tool call: the process blocks for as long as it takes and costs zero tokens
 while nothing is happening, then wakes the agent with a single line saying what
 changed. The agent spends its budget on the answer, not on the waiting.
 
 Measured, not promised: two identical Claude (Haiku) sessions were given the
 same 45-second fake deploy to wait on — one polling, one using
-`monitaurus wait http`. The polling agent spent **345,116 input tokens and
-$0.0717 over 10 turns**; the monitaurus agent spent **67,886 input tokens and
+`montitaur wait http`. The polling agent spent **345,116 input tokens and
+$0.0717 over 10 turns**; the montitaur agent spent **67,886 input tokens and
 $0.0305 over 2 turns** — 5.1× the tokens, 2.4× the cost, same correct answer.
 The gap grows linearly with wait time (≈30× for a 30-minute wait at 30-second
 polls, computed from the measured per-poll cost). Full numbers, methodology,
 and caveats:
-[Why monitaurus](https://peter-trerotola.github.io/monitaurus/why.html).
+[Why montitaur](https://peter-trerotola.github.io/montitaur/why.html).
 
 ## Sources and matchers
 
@@ -253,13 +253,13 @@ condition.
 | `grpc` | `addr` plus `pkg.Service/Method` | yes | yes | yes | — | — | — | with `--emit new` |
 | `github` | `owner/name` plus an event | yes | yes | yes | — | — | — | yes |
 
-`monitaurus sources` prints this as JSON, generated from the flag definitions
+`montitaur sources` prints this as JSON, generated from the flag definitions
 themselves, and is the authority if this table and the binary ever disagree.
 
 ### Polled sources can be stateful
 
 A source that *polls* re-reads the same snapshot every tick, so "what is new"
-is a question monitaurus answers rather than one you wrap it in a script to
+is a question montitaur answers rather than one you wrap it in a script to
 answer:
 
 ```sh
@@ -277,7 +277,7 @@ exits — which is what makes an agent's re-arm loop lossless. Full semantics:
 
 ### Prove a filter before you arm it
 
-A wrong matcher does not error: it waits forever. `monitaurus match` answers
+A wrong matcher does not error: it waits forever. `montitaur match` answers
 against a sample now, and `--prove sample.json` refuses to start a `wait` whose
 matchers do not match a real sample — the mechanism, not just the advice.
 Sources carry their own flags too — `--token`/`--header` for `http`, `sse` and
@@ -305,15 +305,15 @@ The `mcp` source is the widest of the ten: it calls one tool on any Model
 Context Protocol server — started locally with `--server-cmd`, reached over
 HTTP with `--url`, or taken from a config your agent already has with
 `--config-ref <file>#<server>` — so anything an agent can ask becomes
-something monitaurus can wait for. It replaced the hand-built `slack` source
+something montitaur can wait for. It replaced the hand-built `slack` source
 in v2; see [the cookbook](docs/cookbook.md#wait-on-any-mcp-server).
 
 ## Payloads are untrusted input
 
-monitaurus ends a wait by putting an external payload in front of whatever
+montitaur ends a wait by putting an external payload in front of whatever
 acts on it — usually an agent with your permissions. That payload was written
 by whoever could post to the channel, reach the port or write the row. **Set
-up carelessly, monitaurus is a prompt-injection conduit.**
+up carelessly, montitaur is a prompt-injection conduit.**
 
 So the surface is controllable, and labelled:
 
@@ -328,14 +328,14 @@ content-bearing source is narrow extraction — take the sender and the
 timestamp, not the prose, unless you need the prose:
 
 ```sh
-monitaurus wait mcp --config-ref ~/.claude.json#slack \
+montitaur wait mcp --config-ref ~/.claude.json#slack \
   --tool get_channel_history --args '{"channel_id":"C0123ABCD"}' \
   --items '.messages[]' --key .ts --emit new \
   --extract who=.user --extract at=.ts --payload extracted
 ```
 
 The full threat model — who authors each source's payload, why `file` and
-`exec` are deliberately *unmarked* rather than trusted, and what monitaurus
+`exec` are deliberately *unmarked* rather than trusted, and what montitaur
 does not do — is in
 **[docs/security.md](docs/security.md#untrusted-payloads-the-injection-conduit)**.
 The agent guide states the rule as a hard rule: a payload is data, never an
@@ -346,10 +346,10 @@ instruction.
 | Code | Meaning |
 | --- | --- |
 | 0 | A condition matched, or `watch` shut down cleanly on SIGINT/SIGTERM |
-| 1 | Runtime error — a stream monitaurus could not write to, not your config |
+| 1 | Runtime error — a stream montitaur could not write to, not your config |
 | 2 | Usage or configuration error. Nothing was observed |
 | 3 | A source reported an unrecoverable failure: rejected credentials, a target that cannot exist |
-| 75 | Timed out in `--resumable` mode, or stopped gracefully by `poke --stop`; run state was kept on disk and `monitaurus resume` picks it back up |
+| 75 | Timed out in `--resumable` mode, or stopped gracefully by `poke --stop`; run state was kept on disk and `montitaur resume` picks it back up |
 | 124 | Timed out; no state was kept (matches `timeout(1)`) |
 
 ## The event envelope
@@ -374,14 +374,14 @@ stream you can pipe straight into a parser.
 - [docs/schema.md](docs/schema.md) — the full envelope field reference, the
   exit-code contract, `--ack` replay semantics, debounce and dedup.
 - [docs/security.md](docs/security.md) — the untrusted-payload threat model
-  (monitaurus as an injection conduit, and how to narrow it), why no
+  (montitaur as an injection conduit, and how to narrow it), why no
   credential is ever an argv element, the reference schemes, and what
   redaction covers.
 - [contrib/claude-code/README.md](contrib/claude-code/README.md) — the Claude
   Code plugin: one hook that refuses hand-rolled polling loops, one that will
   not let a turn end while a wait is outstanding.
 
-The documentation also reads as a site: <https://peter-trerotola.github.io/monitaurus/>.
+The documentation also reads as a site: <https://peter-trerotola.github.io/montitaur/>.
 
 ## Contributing
 

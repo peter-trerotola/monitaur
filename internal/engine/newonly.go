@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/peter-trerotola/monitaurus/internal/event/state"
-	"github.com/peter-trerotola/monitaurus/internal/match"
-	"github.com/peter-trerotola/monitaurus/internal/source"
+	"github.com/peter-trerotola/montitaur/internal/event/state"
+	"github.com/peter-trerotola/montitaur/internal/match"
+	"github.com/peter-trerotola/montitaur/internal/source"
 )
 
 // EmitMode selects which of a condition's items are reported.
@@ -33,7 +33,7 @@ func EmitModes() []EmitMode { return []EmitMode{EmitAll, EmitNew} }
 // A polled source re-reads the same thing every tick: `tools/call` on a chat
 // server returns the last twenty messages, `gh run list` returns the last
 // runs. Without this, "tell me about new messages" is the caller's problem,
-// solved by a hand-rolled dedupe wrapper around monitaurus. With it, the
+// solved by a hand-rolled dedupe wrapper around montitaur. With it, the
 // problem is stated declaratively:
 //
 //   - Items splits one payload into the things worth matching separately.
@@ -542,7 +542,7 @@ func contentKey(body []byte) string {
 // compareCursors orders two cursor values.
 //
 // The rules live in [match.CompareCursors], beside the programs that extract a
-// cursor in the first place, so that this live filter and `monitaurus match
+// cursor in the first place, so that this live filter and `montitaur match
 // --cursor-from` — which simulates it offline — cannot drift apart. This stays
 // as a name because it is used on nearly every line of this file.
 func compareCursors(a, b string) int { return match.CompareCursors(a, b) }

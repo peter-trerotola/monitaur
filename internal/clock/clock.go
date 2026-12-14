@@ -1,4 +1,4 @@
-// Package clock abstracts the passage of time so that monitaurus can be
+// Package clock abstracts the passage of time so that montitaur can be
 // tested without sleeping.
 //
 // The engine never calls [time.Sleep], [time.After] or [time.Now] directly;

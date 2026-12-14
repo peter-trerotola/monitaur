@@ -37,8 +37,8 @@ import (
 	"github.com/coder/websocket"
 )
 
-// binDir holds the monitaurus binary built once for the whole package, on a
-// PATH of its own so that a fence can say `monitaurus` and mean this build.
+// binDir holds the montitaur binary built once for the whole package, on a
+// PATH of its own so that a fence can say `montitaur` and mean this build.
 var binDir string
 
 // recipeTimeout bounds one recipe. The documented timeouts are realistic
@@ -56,16 +56,16 @@ var mcpFakeName = func() string {
 }()
 
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "monitaurus-docs")
+	dir, err := os.MkdirTemp("", "montitaur-docs")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "mktemp:", err)
 		os.Exit(1)
 	}
-	name := "monitaurus"
+	name := "montitaur"
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
-	build := exec.Command("go", "build", "-o", filepath.Join(dir, name), "../cmd/monitaurus")
+	build := exec.Command("go", "build", "-o", filepath.Join(dir, name), "../cmd/montitaur")
 	build.Stderr = os.Stderr
 	if err := build.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "build:", err)
@@ -161,7 +161,7 @@ type fixture struct {
 	files []string
 	// wantExit is the exit code the recipe must produce.
 	wantExit int
-	// wantNDJSON requires every stdout line to be a monitaurus event.
+	// wantNDJSON requires every stdout line to be a montitaur event.
 	wantNDJSON bool
 	// wantMatch requires at least one match event on stdout.
 	wantMatch bool
@@ -813,9 +813,9 @@ func writeFixtureFile(t *testing.T, dir string, f fence) {
 // is still caught.
 func runSyntax(t *testing.T, r fence) {
 	t.Helper()
-	cmdText := monitaurusInvocation(r.body)
+	cmdText := montitaurInvocation(r.body)
 	if cmdText == "" {
-		t.Fatalf("recipe %q: no monitaurus invocation found in the fence", r.name)
+		t.Fatalf("recipe %q: no montitaur invocation found in the fence", r.name)
 	}
 	res := shell(t, t.TempDir(), cmdText+" --help")
 	if res.code != 0 {
@@ -829,15 +829,15 @@ func runSyntax(t *testing.T, r fence) {
 	}
 }
 
-// monitaurusInvocation reduces a fence to the single monitaurus command line it
+// montitaurInvocation reduces a fence to the single montitaur command line it
 // contains, joining backslash continuations and stopping at the first shell
 // operator that is not inside quotes. A jq expression is full of pipes, so the
 // scan has to understand quoting to avoid cutting one in half.
-func monitaurusInvocation(body string) string {
+func montitaurInvocation(body string) string {
 	joined := strings.ReplaceAll(body, "\\\n", " ")
 	for _, line := range strings.Split(joined, "\n") {
 		line = strings.TrimSpace(line)
-		i := strings.Index(line, "monitaurus ")
+		i := strings.Index(line, "montitaur ")
 		if i < 0 {
 			continue
 		}
@@ -861,8 +861,8 @@ func monitaurusInvocation(body string) string {
 }
 
 // unquoted blanks out every single- or double-quoted run in s, so that flags
-// belonging to a command quoted *inside* a monitaurus invocation — the `gh`
-// line in `--cmd '...'`, a jq expression — are not mistaken for monitaurus's
+// belonging to a command quoted *inside* a montitaur invocation — the `gh`
+// line in `--cmd '...'`, a jq expression — are not mistaken for montitaur's
 // own.
 func unquoted(s string) string {
 	var b strings.Builder
@@ -893,7 +893,7 @@ type result struct {
 }
 
 // shell runs a fence the way a reader would: through sh, in its own directory,
-// with this build's monitaurus first on PATH and a private state directory.
+// with this build's montitaur first on PATH and a private state directory.
 func shell(t *testing.T, dir, script string) result {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), recipeTimeout)
@@ -902,7 +902,7 @@ func shell(t *testing.T, dir, script string) result {
 	cmd := exec.CommandContext(ctx, "sh", "-c", script)
 	cmd.Dir = dir
 	// A recipe backgrounds nothing, but `sh` is not the only process in
-	// the tree: monitaurus is a grandchild holding the same stdout pipe.
+	// the tree: montitaur is a grandchild holding the same stdout pipe.
 	// Killing `sh` on ctx expiry therefore does not close the pipe, and
 	// without WaitDelay the Wait below blocks on the copying goroutines
 	// forever instead of reporting the timeout.
@@ -931,7 +931,7 @@ func shell(t *testing.T, dir, script string) result {
 	return res
 }
 
-// parseNDJSON requires every stdout line to be one monitaurus event, which is
+// parseNDJSON requires every stdout line to be one montitaur event, which is
 // the promise the documentation makes about stdout.
 func parseNDJSON(t *testing.T, stdout string) []map[string]any {
 	t.Helper()
@@ -974,7 +974,7 @@ func hasKind(events []map[string]any, kind string) bool {
 
 var flagRE = regexp.MustCompile(`--[a-z][a-z0-9-]*`)
 
-// TestDocumentedFlagsExist greps every monitaurus command line out of the
+// TestDocumentedFlagsExist greps every montitaur command line out of the
 // documentation and checks each long flag against the binary's own help, so a
 // renamed or removed flag cannot survive in prose.
 func TestDocumentedFlagsExist(t *testing.T) {
@@ -985,7 +985,7 @@ func TestDocumentedFlagsExist(t *testing.T) {
 		for _, f := range parseFences(t, path) {
 			joined := strings.ReplaceAll(f.body, "\\\n", " ")
 			for _, line := range strings.Split(joined, "\n") {
-				cmdText := monitaurusInvocation(line)
+				cmdText := montitaurInvocation(line)
 				if cmdText == "" {
 					continue
 				}
@@ -1019,10 +1019,10 @@ func knownFlags(t *testing.T) map[string]bool {
 
 	known := map[string]bool{"--help": true}
 	for _, args := range commands {
-		res := shell(t, t.TempDir(), "monitaurus "+strings.Join(args, " ")+" --help")
+		res := shell(t, t.TempDir(), "montitaur "+strings.Join(args, " ")+" --help")
 		text := res.stdout + res.stderr
 		if !strings.Contains(text, "Usage:") {
-			t.Fatalf("`monitaurus %s --help` printed no usage:\n%s", strings.Join(args, " "), text)
+			t.Fatalf("`montitaur %s --help` printed no usage:\n%s", strings.Join(args, " "), text)
 		}
 		for _, flag := range flagRE.FindAllString(text, -1) {
 			known[flag] = true
@@ -1031,13 +1031,13 @@ func knownFlags(t *testing.T) map[string]bool {
 	return known
 }
 
-// sourceNames reads the compiled-in source list out of `monitaurus sources`,
+// sourceNames reads the compiled-in source list out of `montitaur sources`,
 // which is generated from the registry rather than written down.
 func sourceNames(t *testing.T) []string {
 	t.Helper()
-	res := shell(t, t.TempDir(), "monitaurus sources")
+	res := shell(t, t.TempDir(), "montitaur sources")
 	if res.code != 0 {
-		t.Fatalf("monitaurus sources exited %d: %s", res.code, res.stderr)
+		t.Fatalf("montitaur sources exited %d: %s", res.code, res.stderr)
 	}
 	var doc struct {
 		Sources []struct {
@@ -1048,7 +1048,7 @@ func sourceNames(t *testing.T) []string {
 		t.Fatalf("parse sources: %v\n%s", err, res.stdout)
 	}
 	if len(doc.Sources) == 0 {
-		t.Fatal("monitaurus sources listed nothing")
+		t.Fatal("montitaur sources listed nothing")
 	}
 	out := make([]string, 0, len(doc.Sources))
 	for _, s := range doc.Sources {

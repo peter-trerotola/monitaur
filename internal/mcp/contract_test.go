@@ -1,7 +1,7 @@
 package mcp_test
 
 // The MCP surface is a contract about a process, not a function: an agent
-// spawns `monitaurus serve` and talks newline-delimited JSON-RPC to its stdin
+// spawns `montitaur serve` and talks newline-delimited JSON-RPC to its stdin
 // and stdout. These tests drive the real binary that way, so the wiring the
 // in-process tests stub out — the command, the config path, the engine, the
 // encoder — is exercised end to end.
@@ -22,16 +22,16 @@ import (
 var binPath string
 
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "monitaurus-mcp-bin")
+	dir, err := os.MkdirTemp("", "montitaur-mcp-bin")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "mktemp:", err)
 		os.Exit(1)
 	}
-	binPath = filepath.Join(dir, "monitaurus")
+	binPath = filepath.Join(dir, "montitaur")
 	if runtime.GOOS == "windows" {
 		binPath += ".exe"
 	}
-	build := exec.Command("go", "build", "-o", binPath, "github.com/peter-trerotola/monitaurus/cmd/monitaurus")
+	build := exec.Command("go", "build", "-o", binPath, "github.com/peter-trerotola/montitaur/cmd/montitaur")
 	build.Stderr = os.Stderr
 	if err := build.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "build:", err)
@@ -42,7 +42,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// server is a running `monitaurus serve` process with its streams attached.
+// server is a running `montitaur serve` process with its streams attached.
 type server struct {
 	t    *testing.T
 	cmd  *exec.Cmd
@@ -162,7 +162,7 @@ func TestRealBinarySatisfiesAWait(t *testing.T) {
 	if err := json.Unmarshal(reply["result"], &init); err != nil {
 		t.Fatalf("decode initialize: %v", err)
 	}
-	if init.ProtocolVersion != "2025-06-18" || init.ServerInfo.Name != "monitaurus" {
+	if init.ProtocolVersion != "2025-06-18" || init.ServerInfo.Name != "montitaur" {
 		t.Errorf("initialize result = %s", reply["result"])
 	}
 	s.notify("notifications/initialized")

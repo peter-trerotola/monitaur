@@ -1,4 +1,4 @@
-// Package testkit provides the test doubles monitaurus packages share: a
+// Package testkit provides the test doubles montitaur packages share: a
 // manual-advance clock, scripted HTTP and websocket servers, an in-process
 // gRPC harness, and a scripted external-command stub.
 //
@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/peter-trerotola/monitaurus/internal/clock"
+	"github.com/peter-trerotola/montitaur/internal/clock"
 )
 
 // Clock is a manual-advance [clock.Clock]. Time moves only when a test calls

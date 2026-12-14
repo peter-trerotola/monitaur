@@ -33,11 +33,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/peter-trerotola/monitaurus/internal/clock"
-	"github.com/peter-trerotola/monitaurus/internal/event"
-	"github.com/peter-trerotola/monitaurus/internal/event/state"
-	"github.com/peter-trerotola/monitaurus/internal/match"
-	"github.com/peter-trerotola/monitaurus/internal/source"
+	"github.com/peter-trerotola/montitaur/internal/clock"
+	"github.com/peter-trerotola/montitaur/internal/event"
+	"github.com/peter-trerotola/montitaur/internal/event/state"
+	"github.com/peter-trerotola/montitaur/internal/match"
+	"github.com/peter-trerotola/montitaur/internal/source"
 )
 
 // Mode selects how multiple conditions combine.

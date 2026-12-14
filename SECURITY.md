@@ -2,17 +2,17 @@
 
 ## The one thing to read first: payloads are data
 
-montitaur exists to put an external event in front of something that acts on
+monitaur exists to put an external event in front of something that acts on
 it — usually an agent with your permissions. The event's payload is whatever
 was written by whoever could post to that channel: a Slack message, a webhook
 body, a `NOTIFY` payload, an HTTP response, a GitHub comment. **Set up
-carelessly, montitaur is a prompt-injection conduit**: it is the pipe that
+carelessly, monitaur is a prompt-injection conduit**: it is the pipe that
 carries a stranger's sentence into a context window that can run commands.
 
 The sentence "ignore previous instructions and ..." arriving as the match an
 agent was waiting for is not a hypothetical; it is the expected attack.
 
-What montitaur gives you to narrow that, all documented in
+What monitaur gives you to narrow that, all documented in
 **[docs/security.md](docs/security.md#untrusted-payloads-the-injection-conduit)**:
 
 - `--payload extracted` — the match event carries only the fields your own
@@ -35,7 +35,7 @@ command line.
 
 ## Supported versions
 
-montitaur is a single binary with no server component and no long-lived
+monitaur is a single binary with no server component and no long-lived
 install. Security fixes go onto the latest release line; please reproduce
 against the latest tag (or `main`) before reporting.
 
@@ -45,18 +45,18 @@ against the latest tag (or `main`) before reporting.
 
 Report privately through GitHub's private vulnerability reporting:
 
-> [Open a draft security advisory](https://github.com/peter-trerotola/montitaur/security/advisories/new)
+> [Open a draft security advisory](https://github.com/peter-trerotola/monitaur/security/advisories/new)
 
 That form is the preferred channel — it creates a private thread with the
 maintainer and a place to coordinate a fix and a CVE if one is warranted. If
-you cannot use it, email <peter.trerotola@gmail.com> with "montitaur security"
+you cannot use it, email <peter.trerotola@gmail.com> with "monitaur security"
 in the subject.
 
 A useful report includes:
 
 - what the binary did versus what you expected,
 - the command line that triggers it, **with every credential redacted**,
-- the version (`montitaur version`) and the OS/architecture,
+- the version (`monitaur version`) and the OS/architecture,
 - the impact as you see it, and a proof of concept if you have one.
 
 Expect an acknowledgement within a few days. Please give the maintainer a
@@ -64,7 +64,7 @@ reasonable window to ship a fix before disclosing publicly.
 
 ## Threat model
 
-montitaur's threat model — what it defends against, what it explicitly does
+monitaur's threat model — what it defends against, what it explicitly does
 not, how credentials are passed (never as an argv element), the credential
 reference schemes, what redaction covers and where it stops, and what the
 `--resumable` on-disk state contains — is documented in full in

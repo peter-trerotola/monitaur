@@ -1,16 +1,16 @@
 name: Bug report
-description: montitaur did something other than what it says it does.
+description: monitaur did something other than what it says it does.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for the report. montitaur is a CLI with a documented envelope
+        Thanks for the report. monitaur is a CLI with a documented envelope
         and a documented exit-code contract, so the most useful bug report is
         a command line plus the exact lines it printed.
 
         **Found a security problem instead?** Do not file it here — see
-        [SECURITY.md](https://github.com/peter-trerotola/montitaur/blob/main/SECURITY.md).
+        [SECURITY.md](https://github.com/peter-trerotola/monitaur/blob/main/SECURITY.md).
 
   - type: textarea
     id: what-happened
@@ -32,7 +32,7 @@ body:
         without a private endpoint, describe the endpoint's behaviour instead.
       render: shell
       placeholder: |
-        montitaur wait file --path /tmp/app.log --regex 'ERROR' --timeout 10m
+        monitaur wait file --path /tmp/app.log --regex 'ERROR' --timeout 10m
     validations:
       required: true
 
@@ -41,7 +41,7 @@ body:
     attributes:
       label: The NDJSON output
       description: >-
-        Everything montitaur printed — the `open`/`match`/`done` lines from
+        Everything monitaur printed — the `open`/`match`/`done` lines from
         stdout, and the `log`/`error` lines from stderr if there were any.
       render: json
       placeholder: |
@@ -71,10 +71,10 @@ body:
     id: version
     attributes:
       label: Version
-      description: "The output of `montitaur version` — all of it, not just the tag."
+      description: "The output of `monitaur version` — all of it, not just the tag."
       render: shell
       placeholder: |
-        $ montitaur version
+        $ monitaur version
     validations:
       required: true
 

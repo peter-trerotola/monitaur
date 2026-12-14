@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/peter-trerotola/montitaur/internal/engine"
-	"github.com/peter-trerotola/montitaur/internal/event"
-	"github.com/peter-trerotola/montitaur/internal/event/state"
-	"github.com/peter-trerotola/montitaur/internal/match"
-	"github.com/peter-trerotola/montitaur/internal/source"
-	"github.com/peter-trerotola/montitaur/internal/testkit"
+	"github.com/peter-trerotola/monitaur/internal/engine"
+	"github.com/peter-trerotola/monitaur/internal/event"
+	"github.com/peter-trerotola/monitaur/internal/event/state"
+	"github.com/peter-trerotola/monitaur/internal/match"
+	"github.com/peter-trerotola/monitaur/internal/source"
+	"github.com/peter-trerotola/monitaur/internal/testkit"
 )
 
 // --- helpers ---------------------------------------------------------------

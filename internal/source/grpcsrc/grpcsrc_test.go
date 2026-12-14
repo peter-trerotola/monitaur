@@ -13,9 +13,9 @@ import (
 
 	"google.golang.org/grpc"
 
-	"github.com/peter-trerotola/montitaur/internal/source"
-	"github.com/peter-trerotola/montitaur/internal/source/grpcsrc"
-	"github.com/peter-trerotola/montitaur/internal/testkit"
+	"github.com/peter-trerotola/monitaur/internal/source"
+	"github.com/peter-trerotola/monitaur/internal/source/grpcsrc"
+	"github.com/peter-trerotola/monitaur/internal/testkit"
 )
 
 // recvTimeout bounds every wait in these tests, so a hung source fails the
@@ -253,7 +253,7 @@ func TestPollEmitsPerTick(t *testing.T) {
 	cfg.Mode = grpcsrc.ModePoll
 	cfg.Clock = clk
 	cfg.Interval = 30 * time.Second
-	cfg.RequestJSON = `{"name":"montitaur"}`
+	cfg.RequestJSON = `{"name":"monitaur"}`
 
 	s, err := grpcsrc.New(cfg)
 	if err != nil {

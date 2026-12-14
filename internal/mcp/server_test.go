@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/peter-trerotola/montitaur/internal/config"
-	"github.com/peter-trerotola/montitaur/internal/engine"
-	"github.com/peter-trerotola/montitaur/internal/event"
-	"github.com/peter-trerotola/montitaur/internal/match"
-	"github.com/peter-trerotola/montitaur/internal/source/filesrc"
+	"github.com/peter-trerotola/monitaur/internal/config"
+	"github.com/peter-trerotola/monitaur/internal/engine"
+	"github.com/peter-trerotola/monitaur/internal/event"
+	"github.com/peter-trerotola/monitaur/internal/match"
+	"github.com/peter-trerotola/monitaur/internal/source/filesrc"
 )
 
 // --- a client that speaks the protocol -------------------------------------

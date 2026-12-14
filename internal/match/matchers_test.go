@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/peter-trerotola/montitaur/internal/match"
-	"github.com/peter-trerotola/montitaur/internal/source"
+	"github.com/peter-trerotola/monitaur/internal/match"
+	"github.com/peter-trerotola/monitaur/internal/source"
 )
 
 // binaryBody is a short run of non-UTF-8 bytes, standing in for the payloads

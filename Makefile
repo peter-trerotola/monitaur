@@ -1,12 +1,12 @@
-# montitaur build targets. Everything here is also what CI runs, so a green
+# monitaur build targets. Everything here is also what CI runs, so a green
 # `make ci` locally means a green pipeline.
 
 GO ?= go
 GOLANGCI_LINT ?= golangci-lint
 GORELEASER ?= goreleaser
 
-BINARY := montitaur
-PKG := ./cmd/montitaur
+BINARY := monitaur
+PKG := ./cmd/monitaur
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
@@ -88,7 +88,7 @@ GO_IMAGE ?= golang:alpine
 LINT_IMAGE ?= golangci/golangci-lint:latest-alpine
 GORELEASER_IMAGE ?= ghcr.io/goreleaser/goreleaser:latest
 
-CACHE_VOLUMES := -v montitaur-gomod:/go/pkg/mod -v montitaur-gocache:/root/.cache/go-build
+CACHE_VOLUMES := -v monitaur-gomod:/go/pkg/mod -v monitaur-gocache:/root/.cache/go-build
 CRUN := $(CONTAINER) run --rm $(CACHE_VOLUMES) -v $(CURDIR):/src -w /src
 
 .PHONY: c-build

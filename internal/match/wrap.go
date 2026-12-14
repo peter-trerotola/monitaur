@@ -1,6 +1,6 @@
 package match
 
-import "github.com/peter-trerotola/montitaur/internal/source"
+import "github.com/peter-trerotola/monitaur/internal/source"
 
 // NegateMatcher inverts another matcher's verdict.
 type NegateMatcher struct {

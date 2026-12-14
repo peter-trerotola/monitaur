@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/peter-trerotola/montitaur/internal/hookio"
+	"github.com/peter-trerotola/monitaur/internal/hookio"
 )
 
 func TestRegistryRoundTrip(t *testing.T) {
@@ -177,7 +177,7 @@ func TestDefaultDirFollowsXDGStateHome(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DefaultDir: %v", err)
 	}
-	want := filepath.Join("/x", "state", "montitaur", "hooks")
+	want := filepath.Join("/x", "state", "monitaur", "hooks")
 	if got != want {
 		t.Errorf("DefaultDir = %q, want %q", got, want)
 	}
@@ -189,7 +189,7 @@ func TestEmptyDirUsesTheDefaultLocation(t *testing.T) {
 	if err := hookio.RegisterWait("", "s", hookio.WaitRecord{RunID: "run-a"}); err != nil {
 		t.Fatalf("register: %v", err)
 	}
-	path := filepath.Join(home, "montitaur", "hooks", "s.json")
+	path := filepath.Join(home, "monitaur", "hooks", "s.json")
 	if _, err := os.Stat(path); err != nil {
 		t.Errorf("registry was not written to %s: %v", path, err)
 	}

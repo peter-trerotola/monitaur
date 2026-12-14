@@ -3,10 +3,10 @@ layout: default
 title: Home
 ---
 
-# montitaur
+# monitaur
 
 **🦖 The dinosaur that eats everything and spits out only what you want.**
-montitaur devours every event stream it can reach — **any MCP server's
+monitaur devours every event stream it can reach — **any MCP server's
 tools**, http, files, commands, sse, websockets, grpc, github, Postgres
 `LISTEN` and inbound webhooks — and emits only the events that match, as
 NDJSON.
@@ -27,7 +27,7 @@ agent already has configured. The first poll baselines the backlog, so nothing
 is replayed:
 
 ```console
-$ montitaur wait mcp --config-ref ~/.claude.json#slack \
+$ monitaur wait mcp --config-ref ~/.claude.json#slack \
     --tool get_channel_history --args '{"channel_id":"C0123ABCD"}' \
     --items '.messages[]' --key .ts --cursor .ts --emit new \
     --timeout 4h
@@ -45,7 +45,7 @@ the same four flags work against any tool that returns a list.
 Or wait for a line to appear in a log file:
 
 ```console
-$ montitaur wait file --path /tmp/app.log --regex 'ERROR' --timeout 10m
+$ monitaur wait file --path /tmp/app.log --regex 'ERROR' --timeout 10m
 {"event":"open","ts":"2026-12-11T03:49:24.858496Z","condition":"default"}
 {"event":"match","ts":"2026-12-11T03:49:26.194549Z","seq":1,"condition":"default","source":"file","target":"/tmp/app.log","matched":{"default":"true"},"payload":"ERROR boom"}
 {"event":"done","ts":"2026-12-11T03:49:26.194597Z","exit_code":0,"reason":"matched"}
@@ -58,21 +58,21 @@ nothing else changes about how you read it.
 
 ## Four kinds of vigilance
 
-Waiting is not one question. montitaur answers four, and the last three are
+Waiting is not one question. monitaur answers four, and the last three are
 the ones a polling loop cannot express at all:
 
 ```sh
 # presence — the thing happened
-montitaur wait file --path app.log --regex ERROR
+monitaur wait file --path app.log --regex ERROR
 
 # absence — the thing did NOT happen, and that is the news
-montitaur wait exec --cmd 'gh run list --limit 1 --json status' --jq '.[0].status=="completed"' --absent --window 30m
+monitaur wait exec --cmd 'gh run list --limit 1 --json status' --jq '.[0].status=="completed"' --absent --window 30m
 
 # rate — it happened enough times to matter
-montitaur wait file --path app.log --regex ERROR --min-count 5 --window 10m
+monitaur wait file --path app.log --regex ERROR --min-count 5 --window 10m
 
 # push — it came to us; nothing polled anything
-montitaur wait pg --dsn env:DATABASE_URL --listen deploys --jq '.env=="prod"'
+monitaur wait pg --dsn env:DATABASE_URL --listen deploys --jq '.env=="prod"'
 ```
 
 `--absent` fires when nothing matched for a whole window, and any match resets
@@ -82,29 +82,29 @@ Both are engine primitives, so they work on every source, push ones included.
 
 > **Measured, not promised:** in a head-to-head benchmark, a Claude agent that
 > polled for a 45-second deploy spent **5.1× the input tokens and 2.4× the
-> dollars** of an identical agent using one `montitaur wait` — and the gap
+> dollars** of an identical agent using one `monitaur wait` — and the gap
 > grows linearly with wait time (≈30× at a 30-minute wait). The numbers,
-> methodology, and caveats: [Why montitaur]({{ "/why.html" | relative_url }}).
+> methodology, and caveats: [Why monitaur]({{ "/why.html" | relative_url }}).
 
 ## Install
 
 ```sh
-go install github.com/peter-trerotola/montitaur/cmd/montitaur@latest
-montitaur version
+go install github.com/peter-trerotola/monitaur/cmd/monitaur@latest
+monitaur version
 ```
 
 ```sh
 # Docker, multi-arch, built from scratch
-docker run --rm ghcr.io/peter-trerotola/montitaur:latest version
+docker run --rm ghcr.io/peter-trerotola/monitaur:latest version
 ```
 
 Release archives for linux, macOS (universal) and Windows on amd64 and arm64,
 plus `.deb` and `.rpm` packages, are attached to
-[every release](https://github.com/peter-trerotola/montitaur/releases/latest).
+[every release](https://github.com/peter-trerotola/monitaur/releases/latest).
 
 ```sh
 # Homebrew (macOS)
-brew install peter-trerotola/montitaur/montitaur
+brew install peter-trerotola/monitaur/monitaur
 ```
 
 ## Use with Claude Code
@@ -113,15 +113,15 @@ The binary carries its own agent guide. Install it as a Claude Code skill
 with one command:
 
 ```sh
-montitaur skill install
+monitaur skill install
 ```
 
-That writes the guide to `~/.claude/skills/montitaur/`, where Claude Code
-finds it in every project; `montitaur skill` prints it to read first, and
+That writes the guide to `~/.claude/skills/monitaur/`, where Claude Code
+finds it in every project; `monitaur skill` prints it to read first, and
 `--force` refreshes it after an upgrade. The full plugin — the skill plus a
 Stop hook that keeps the agent's turn alive during a wait and a PreToolUse
 hook that refuses hand-rolled polling loops — lives in
-[contrib/claude-code](https://github.com/peter-trerotola/montitaur/tree/main/contrib/claude-code).
+[contrib/claude-code](https://github.com/peter-trerotola/monitaur/tree/main/contrib/claude-code).
 
 ## Read next
 
@@ -131,7 +131,7 @@ hook that refuses hand-rolled polling loops — lives in
 - **[Wire format](schema.md)** — the full event envelope field reference, the
   exit-code contract, `--ack` replay semantics, debounce, dedup, and the
   new-only delivery rules.
-- **[Security](security.md)** — the untrusted-payload threat model (montitaur
+- **[Security](security.md)** — the untrusted-payload threat model (monitaur
   as a prompt-injection conduit, and the `--payload extracted` / `untrusted`
   controls that narrow it), why no credential is ever an argv element, the
   reference schemes, and what redaction covers.
@@ -151,12 +151,12 @@ hook that refuses hand-rolled polling loops — lives in
 | `grpc` | `addr` plus `pkg.Service/Method` |
 | `github` | `owner/name` plus an event |
 
-`montitaur sources` prints the same list as JSON, generated from the flag
+`monitaur sources` prints the same list as JSON, generated from the flag
 definitions themselves, and is the authority if any documentation and the
 binary ever disagree.
 
 ---
 
-Source, issues and releases: **[github.com/peter-trerotola/montitaur](https://github.com/peter-trerotola/montitaur)**.
+Source, issues and releases: **[github.com/peter-trerotola/monitaur](https://github.com/peter-trerotola/monitaur)**.
 MIT licensed. Contributions welcome — see
-[CONTRIBUTING.md](https://github.com/peter-trerotola/montitaur/blob/main/CONTRIBUTING.md).
+[CONTRIBUTING.md](https://github.com/peter-trerotola/monitaur/blob/main/CONTRIBUTING.md).

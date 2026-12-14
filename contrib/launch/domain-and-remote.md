@@ -17,7 +17,7 @@ gh auth status
 
 - [ ] `go test -race ./...` green locally
 - [ ] README reviewed against the binary one last time — in particular the
-      source table, since the compiled-in set has been changing. `montitaur
+      source table, since the compiled-in set has been changing. `monitaur
       sources` is the authority
 - [ ] `docs/cookbook.md`, `docs/schema.md`, `docs/security.md` landed and
       reviewed (docs agent's deliverable)
@@ -31,9 +31,9 @@ gh auth status
 ## 1. Create the remote and push
 
 ```sh
-cd /Users/petros/code/montitaur
+cd /Users/petros/code/monitaur
 
-gh repo create peter-trerotola/montitaur \
+gh repo create peter-trerotola/monitaur \
   --public \
   --source=. \
   --remote=origin \
@@ -53,20 +53,20 @@ git push origin --tags
 Set topics, which several awesome-lists and Glama read:
 
 ```sh
-gh repo edit peter-trerotola/montitaur --add-topic \
+gh repo edit peter-trerotola/monitaur --add-topic \
   cli,golang,devops,ci,mcp,mcp-server,claude-code,agents,monitoring,wait
 ```
 
 Turn on the things a public repo should have:
 
 ```sh
-gh repo edit peter-trerotola/montitaur \
+gh repo edit peter-trerotola/monitaur \
   --enable-issues \
   --enable-discussions \
   --delete-branch-on-merge
 ```
 
-- [ ] Repo visible at https://github.com/peter-trerotola/montitaur
+- [ ] Repo visible at https://github.com/peter-trerotola/monitaur
 - [ ] CI run triggered by the push is green on all three OSes
 - [ ] Description and topics set
 
@@ -78,19 +78,19 @@ The tap must exist **before** the release workflow runs, or the workflow's
 formula push fails.
 
 ```sh
-gh repo create peter-trerotola/homebrew-montitaur \
+gh repo create peter-trerotola/homebrew-monitaur \
   --public \
-  --description "Homebrew tap for montitaur" \
+  --description "Homebrew tap for monitaur" \
   --add-readme \
   --clone=false
 ```
 
 The release workflow needs a token that can push to that repo. A default
 `GITHUB_TOKEN` cannot push cross-repo, so create a fine-grained PAT with
-**Contents: read and write** on `homebrew-montitaur` only, then:
+**Contents: read and write** on `homebrew-monitaur` only, then:
 
 ```sh
-gh secret set HOMEBREW_TAP_TOKEN --repo peter-trerotola/montitaur
+gh secret set HOMEBREW_TAP_TOKEN --repo peter-trerotola/monitaur
 # paste the PAT when prompted
 ```
 
@@ -101,7 +101,7 @@ gh secret set HOMEBREW_TAP_TOKEN --repo peter-trerotola/montitaur
 Post-release, the install path users get is:
 
 ```sh
-brew install peter-trerotola/montitaur/montitaur
+brew install peter-trerotola/monitaur/monitaur
 ```
 
 ---
@@ -109,9 +109,9 @@ brew install peter-trerotola/montitaur/montitaur
 ## 3. Create the Scoop bucket
 
 ```sh
-gh repo create peter-trerotola/scoop-montitaur \
+gh repo create peter-trerotola/scoop-monitaur \
   --public \
-  --description "Scoop bucket for montitaur" \
+  --description "Scoop bucket for monitaur" \
   --add-readme \
   --clone=false
 ```
@@ -120,7 +120,7 @@ Same token question: if the workflow pushes the manifest, reuse the PAT (grant
 it Contents write on this repo too) and set it:
 
 ```sh
-gh secret set SCOOP_BUCKET_TOKEN --repo peter-trerotola/montitaur
+gh secret set SCOOP_BUCKET_TOKEN --repo peter-trerotola/monitaur
 ```
 
 - [ ] Bucket repo exists
@@ -129,8 +129,8 @@ gh secret set SCOOP_BUCKET_TOKEN --repo peter-trerotola/montitaur
 Post-release install path:
 
 ```sh
-scoop bucket add montitaur https://github.com/peter-trerotola/scoop-montitaur
-scoop install montitaur
+scoop bucket add monitaur https://github.com/peter-trerotola/scoop-monitaur
+scoop install monitaur
 ```
 
 ---
@@ -145,7 +145,7 @@ prerequisite for mcp-registry.md, not an optional extra.
    *Read and write permissions* is selected:
 
    ```sh
-   gh api -X PUT repos/peter-trerotola/montitaur/actions/permissions/workflow \
+   gh api -X PUT repos/peter-trerotola/monitaur/actions/permissions/workflow \
      -f default_workflow_permissions=write \
      -F can_approve_pull_request_reviews=false
    ```
@@ -170,18 +170,18 @@ prerequisite for mcp-registry.md, not an optional extra.
 
 3. The first push creates the package as **private**. After the release, make
    it public and link it to the repo — do this in
-   **github.com/users/peter-trerotola/packages → montitaur → Package settings**,
+   **github.com/users/peter-trerotola/packages → monitaur → Package settings**,
    since there is no stable CLI for package visibility.
 
 - [ ] Workflow permissions set to read/write
 - [ ] `packages: write` present in release.yml
 - [ ] (after release) package visibility set to public
-- [ ] `docker pull ghcr.io/peter-trerotola/montitaur:1.0.0` works from a clean
+- [ ] `docker pull ghcr.io/peter-trerotola/monitaur:1.0.0` works from a clean
       machine with no auth
 
 ---
 
-## 5. Register montitaur.dev
+## 5. Register monitaur.dev
 
 Registrar-agnostic. `.dev` is on the HSTS preload list, so it is **HTTPS-only
 by force** — there is no http:// fallback, and a misconfigured cert is a hard
@@ -202,7 +202,7 @@ unreachable until the cert is issued.
    because the docs agent is already producing `docs/`, so the site and the
    documentation stay the same artifact. No build step, no second repo.
 
-3. **Point DNS at GitHub Pages.** For the apex `montitaur.dev`, four A records
+3. **Point DNS at GitHub Pages.** For the apex `monitaur.dev`, four A records
    and four AAAA records:
 
    ```
@@ -231,14 +231,14 @@ unreachable until the cert is issued.
    to fail until Pages has its own cert.
 
 4. **Verify the domain** so nobody else can claim it on Pages. In
-   **github.com/settings/pages → Verified domains**, add `montitaur.dev`; it
+   **github.com/settings/pages → Verified domains**, add `monitaur.dev`; it
    gives you a `_github-pages-challenge-peter-trerotola` TXT record to add.
    Do this before step 5.
 
 5. **Enable Pages with `docs/` as the source.**
 
    ```sh
-   gh api -X POST repos/peter-trerotola/montitaur/pages \
+   gh api -X POST repos/peter-trerotola/monitaur/pages \
      -f 'source[branch]=main' \
      -f 'source[path]=/docs'
    ```
@@ -246,8 +246,8 @@ unreachable until the cert is issued.
    Then set the custom domain and force HTTPS:
 
    ```sh
-   gh api -X PUT repos/peter-trerotola/montitaur/pages \
-     -f cname=montitaur.dev \
+   gh api -X PUT repos/peter-trerotola/monitaur/pages \
+     -f cname=monitaur.dev \
      -F https_enforced=true
    ```
 
@@ -258,8 +258,8 @@ unreachable until the cert is issued.
 6. **Wait for the cert**, then check:
 
    ```sh
-   curl -sSI https://montitaur.dev | head -1
-   curl -sSI https://www.montitaur.dev | head -1
+   curl -sSI https://monitaur.dev | head -1
+   curl -sSI https://www.monitaur.dev | head -1
    ```
 
    Both should be 200 or a redirect to the apex. DNS propagation plus cert
@@ -270,8 +270,8 @@ unreachable until the cert is issued.
 - [ ] Domain verified in GitHub settings
 - [ ] Pages enabled from `main` + `/docs`
 - [ ] `docs/CNAME` present and coordinated with the docs agent
-- [ ] HTTPS enforced and `https://montitaur.dev` returns 200
-- [ ] README links to https://montitaur.dev
+- [ ] HTTPS enforced and `https://monitaur.dev` returns 200
+- [ ] README links to https://monitaur.dev
 
 Landing page content: keep it to the token math, the ten-second demo, the exit
 code table, and install lines. `docs/index.md` with a Jekyll theme is enough; a
@@ -287,20 +287,20 @@ Only once steps 1-4 are done. The tag is the trigger; an incomplete setup means
 a failed release you have to delete and re-tag, which looks worse than waiting.
 
 ```sh
-cd /Users/petros/code/montitaur
+cd /Users/petros/code/monitaur
 git switch main
 git pull --ff-only
 go test -race ./...            # last check
 
-git tag -a v1.0.0 -m "montitaur v1.0.0"
+git tag -a v1.0.0 -m "monitaur v1.0.0"
 git push origin v1.0.0
 ```
 
 Watch it:
 
 ```sh
-gh run watch --repo peter-trerotola/montitaur
-gh release view v1.0.0 --repo peter-trerotola/montitaur
+gh run watch --repo peter-trerotola/monitaur
+gh release view v1.0.0 --repo peter-trerotola/monitaur
 ```
 
 - [ ] Release workflow green
@@ -308,17 +308,17 @@ gh release view v1.0.0 --repo peter-trerotola/montitaur
 - [ ] Checksums file attached
 - [ ] `.deb` and `.rpm` assets attached — the README advertises both, so a
       missing one is a broken promise on the front page
-- [ ] Formula pushed to `homebrew-montitaur`
-- [ ] Manifest pushed to `scoop-montitaur`
+- [ ] Formula pushed to `homebrew-monitaur`
+- [ ] Manifest pushed to `scoop-monitaur`
 - [ ] ghcr image pushed and made public
 
 Then verify the install paths a stranger will actually use, each on a clean
 machine or container:
 
 ```sh
-go install github.com/peter-trerotola/montitaur/cmd/montitaur@latest && montitaur version
-brew install peter-trerotola/montitaur/montitaur && montitaur version
-docker run --rm ghcr.io/peter-trerotola/montitaur:1.0.0 version
+go install github.com/peter-trerotola/monitaur/cmd/monitaur@latest && monitaur version
+brew install peter-trerotola/monitaur/monitaur && monitaur version
+docker run --rm ghcr.io/peter-trerotola/monitaur:1.0.0 version
 ```
 
 **Do not post anything anywhere until all three of those succeed.** A broken
@@ -328,7 +328,7 @@ entire burst of attention into nothing.
 If a release is broken, delete and re-tag rather than shipping a patch over it:
 
 ```sh
-gh release delete v1.0.0 --repo peter-trerotola/montitaur --yes
+gh release delete v1.0.0 --repo peter-trerotola/monitaur --yes
 git push origin :refs/tags/v1.0.0
 git tag -d v1.0.0
 # fix, then re-tag

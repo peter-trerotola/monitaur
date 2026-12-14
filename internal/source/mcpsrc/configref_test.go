@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/peter-trerotola/montitaur/internal/source/mcpsrc"
+	"github.com/peter-trerotola/monitaur/internal/source/mcpsrc"
 )
 
 // writeConfig writes an agent configuration file and returns a reference to
@@ -226,7 +226,7 @@ func TestLoadConfigRefRefusesAnSSEServer(t *testing.T) {
 		t.Fatal("an sse-transport entry was accepted")
 	}
 	if !strings.Contains(err.Error(), "streamable-http") {
-		t.Errorf("error %q does not name the transport montitaur does speak", err)
+		t.Errorf("error %q does not name the transport monitaur does speak", err)
 	}
 }
 

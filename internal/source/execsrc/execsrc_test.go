@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/peter-trerotola/montitaur/internal/source"
-	"github.com/peter-trerotola/montitaur/internal/source/execsrc"
-	"github.com/peter-trerotola/montitaur/internal/testkit"
+	"github.com/peter-trerotola/monitaur/internal/source"
+	"github.com/peter-trerotola/monitaur/internal/source/execsrc"
+	"github.com/peter-trerotola/monitaur/internal/testkit"
 )
 
 // TestMain lets [testkit.ExecStub] re-execute this binary as a scripted
@@ -121,7 +121,7 @@ func TestStderrTruncated(t *testing.T) {
 // be started is fatal, not retryable.
 func TestMissingBinaryIsFatal(t *testing.T) {
 	src, err := execsrc.New(execsrc.Config{
-		Argv:     []string{"montitaur-no-such-binary-exists"},
+		Argv:     []string{"monitaur-no-such-binary-exists"},
 		Interval: time.Second,
 	})
 	if err != nil {

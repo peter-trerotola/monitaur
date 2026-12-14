@@ -25,10 +25,10 @@
 //
 // # A note on the two "mcp" packages
 //
-// montitaur is on both ends of this protocol, and the two packages are named
+// monitaur is on both ends of this protocol, and the two packages are named
 // for what they do rather than for the protocol they share:
 //
-//   - internal/mcp is the *server* role: it exposes montitaur itself as an
+//   - internal/mcp is the *server* role: it exposes monitaur itself as an
 //     MCP server, so an agent can call `wait` as a tool.
 //   - internal/source/mcpsrc, this package, is the *client* role: it calls
 //     somebody else's MCP server as an event source.

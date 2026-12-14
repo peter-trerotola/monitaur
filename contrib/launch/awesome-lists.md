@@ -6,7 +6,7 @@ and check the list isn't archived.
 
 Universal preconditions (all of these gate every PR here):
 
-- [ ] `github.com/peter-trerotola/montitaur` exists, is public, and `main` is pushed
+- [ ] `github.com/peter-trerotola/monitaur` exists, is public, and `main` is pushed
 - [ ] `v1.0.0` tagged and the release has downloadable binaries
 - [ ] README's "Under construction / subcommands are stubs" banner removed
 - [ ] LICENSE present (MIT — already in the repo)
@@ -32,27 +32,27 @@ a brand-new account reads as spam to maintainers who all watch each other.
 Entry:
 
 ```markdown
-- [montitaur](https://github.com/peter-trerotola/montitaur) - Block until an external condition holds, then exit with a code that says why and one NDJSON event that says what.
+- [monitaur](https://github.com/peter-trerotola/monitaur) - Block until an external condition holds, then exit with a code that says why and one NDJSON event that says what.
 ```
 
 - [ ] Repo at least 3 weeks old
 - [ ] `golangci-lint run` clean (`.golangci.yml` is in the repo)
-- [ ] pkg.go.dev page rendered for `github.com/peter-trerotola/montitaur`
+- [ ] pkg.go.dev page rendered for `github.com/peter-trerotola/monitaur`
 - [ ] Inserted in correct alphabetical position within the section
 - [ ] One entry per PR, no other changes
 
 PR title:
 
 ```
-Add montitaur
+Add monitaur
 ```
 
 PR body (awesome-go's template asks these questions; answer them inline):
 
 ```markdown
-Adding montitaur to Utilities.
+Adding monitaur to Utilities.
 
-**Link:** https://github.com/peter-trerotola/montitaur
+**Link:** https://github.com/peter-trerotola/monitaur
 
 **What it does:** A single-binary CLI that blocks until an external condition
 is satisfied — an HTTP endpoint answers with the right body, a file or glob
@@ -89,13 +89,13 @@ instead of polling for it.
 Entry (Markdown form):
 
 ```markdown
-### [montitaur](https://github.com/peter-trerotola/montitaur)
+### [monitaur](https://github.com/peter-trerotola/monitaur)
 
 &nbsp;&nbsp;&nbsp;&nbsp;Author: [Peter Trerotola](https://github.com/peter-trerotola) &nbsp;&nbsp;|&nbsp;&nbsp; License: MIT
 
 A `Stop` hook that will not let the agent end its turn while a wait it started
 is still outstanding, and a `PreToolUse` hook that denies hand-rolled Bash
-polling loops and replies with the equivalent `montitaur wait` command. Both
+polling loops and replies with the equivalent `monitaur wait` command. Both
 fail open. Backed by a CLI that blocks on HTTP, file, exec and SSE conditions
 and exits with a code saying what happened, so waiting costs no tokens.
 ```
@@ -103,7 +103,7 @@ and exits with a code saying what happened, so waiting costs no tokens.
 Single-line form, if the section uses a flat list:
 
 ```markdown
-- [montitaur](https://github.com/peter-trerotola/montitaur) - Stop hook that holds the turn open until a registered wait is acked, plus a PreToolUse guard against sleep-loops; backed by a CLI that blocks on external conditions so waiting costs no tokens.
+- [monitaur](https://github.com/peter-trerotola/monitaur) - Stop hook that holds the turn open until a registered wait is acked, plus a PreToolUse guard against sleep-loops; backed by a CLI that blocks on external conditions so waiting costs no tokens.
 ```
 
 - [ ] CONTRIBUTING.md read; used the form/script if required
@@ -113,14 +113,14 @@ Single-line form, if the section uses a flat list:
 PR title:
 
 ```
-Add montitaur (hooks: Stop + PreToolUse for event-waiting)
+Add monitaur (hooks: Stop + PreToolUse for event-waiting)
 ```
 
 PR body:
 
 ```markdown
-**Resource:** montitaur
-**Link:** https://github.com/peter-trerotola/montitaur
+**Resource:** monitaur
+**Link:** https://github.com/peter-trerotola/monitaur
 **Section:** Hooks
 **Author:** @peter-trerotola
 **License:** MIT
@@ -130,23 +130,23 @@ behind it.
 
 Two hooks:
 
-- `Stop` → `montitaur hook stop`. Blocks the agent from ending its turn while
+- `Stop` → `monitaur hook stop`. Blocks the agent from ending its turn while
   a wait it registered is unacknowledged and its deadline hasn't passed. This
   fixes the common failure where the agent starts a background wait, announces
   it, and ends the turn. It cannot loop: `stop_hook_active` always allows.
-- `PreToolUse` (matcher `Bash`) → `montitaur hook pretooluse`. Denies commands
+- `PreToolUse` (matcher `Bash`) → `monitaur hook pretooluse`. Denies commands
   that hand-roll a polling loop (`while true; do sleep 5; curl ...; done`) and
-  returns the equivalent `montitaur wait` invocation as the deny reason.
+  returns the equivalent `monitaur wait` invocation as the deny reason.
   Conservative by design — bare `sleep`, `kubectl wait` and `while read` are
   allowed.
 
 Both hooks fail open: anything unparseable exits 0 and prints nothing, so a
 broken hook can never break a session.
 
-Also ships `montitaur serve`, an MCP server over stdio with `watch_start`,
+Also ships `monitaur serve`, an MCP server over stdio with `watch_start`,
 `watch_result`, `watch_cancel` and `watch_list`.
 
-Install is `go install github.com/peter-trerotola/montitaur/cmd/montitaur@latest`
+Install is `go install github.com/peter-trerotola/monitaur/cmd/monitaur@latest`
 plus the plugin directory, or copying one `hooks` block into settings.json.
 Tested on Linux, macOS and Windows. MIT.
 ```
@@ -160,7 +160,7 @@ Tested on Linux, macOS and Windows. MIT.
   community-servers section — check whether it still accepts additions, as it
   has periodically frozen that list in favour of the registry.
 - Section: **🛠️ Developer Tools** (or **Monitoring** if the current structure
-  has one — montitaur fits either; pick Developer Tools).
+  has one — monitaur fits either; pick Developer Tools).
 - Format: `- [name](link) 🏷️ emoji-legend-marks - Description.` The legend marks
   matter: this list uses 🐍/📇/🏎️/#️⃣/☕ for language and 🏠/☁️ for local/cloud.
   For Go the mark is **🏎️** and for a local-only server **🏠**. Re-read the
@@ -169,7 +169,7 @@ Tested on Linux, macOS and Windows. MIT.
 Entry:
 
 ```markdown
-- [peter-trerotola/montitaur](https://github.com/peter-trerotola/montitaur) 🏎️ 🏠 - Wait for external events instead of polling them. Start a watch on an HTTP endpoint, file, command or SSE stream and collect its result as a tool call, so an agent spends no tokens while blocked.
+- [peter-trerotola/monitaur](https://github.com/peter-trerotola/monitaur) 🏎️ 🏠 - Wait for external events instead of polling them. Start a watch on an HTTP endpoint, file, command or SSE stream and collect its result as a tool call, so an agent spends no tokens while blocked.
 ```
 
 - [ ] Legend marks verified against the current README legend
@@ -179,17 +179,17 @@ Entry:
 PR title:
 
 ```
-Add montitaur - wait for external events without polling
+Add monitaur - wait for external events without polling
 ```
 
 PR body:
 
 ```markdown
-Adding montitaur under Developer Tools.
+Adding monitaur under Developer Tools.
 
-**Repo:** https://github.com/peter-trerotola/montitaur
-**Install:** `go install github.com/peter-trerotola/montitaur/cmd/montitaur@latest`
-**Run:** `montitaur serve` (stdio transport; no network listener)
+**Repo:** https://github.com/peter-trerotola/monitaur
+**Install:** `go install github.com/peter-trerotola/monitaur/cmd/monitaur@latest`
+**Run:** `monitaur serve` (stdio transport; no network listener)
 **Language:** Go (🏎️), local-only (🏠), MIT
 
 Tools:
@@ -213,11 +213,11 @@ notifications, a command run on an interval, and server-sent events) with
 
 - Repo: https://github.com/awesome-selfhosted/awesome-selfhosted
 - **Assessment: skip for now.** That list's stated scope is network services
-  and web applications you host for yourself. Montitaur is a CLI with no
-  server, no web UI, and (by design) no network listener — `montitaur serve`
+  and web applications you host for yourself. Monitaur is a CLI with no
+  server, no web UI, and (by design) no network listener — `monitaur serve`
   is stdio-only. A submission would most likely be closed as out of scope, and
   a closed PR there is worth less than no PR.
-- Revisit only if montitaur ever grows a long-running daemon with an HTTP
+- Revisit only if monitaur ever grows a long-running daemon with an HTTP
   interface. Note it in the issue tracker rather than submitting speculatively.
 
 Entry, held in reserve if the scope ever fits (**Monitoring** section;
@@ -225,7 +225,7 @@ awesome-selfhosted requires a demo/docs link, a language tag and an SPDX
 licence tag, and requires the project to be at least a few weeks old):
 
 ```markdown
-- [montitaur](https://github.com/peter-trerotola/montitaur) - Waits until an external condition holds — an HTTP endpoint answers, a file changes, an SSE stream delivers — then exits with a status code and one NDJSON event. `MIT` `Go`
+- [monitaur](https://github.com/peter-trerotola/monitaur) - Waits until an external condition holds — an HTTP endpoint answers, a file changes, an SSE stream delivers — then exits with a status code and one NDJSON event. `MIT` `Go`
 ```
 
 - [ ] (blocked) project exposes a hosted service, not just a CLI
@@ -239,7 +239,7 @@ licence tag, and requires the project to be at least a few weeks old):
       `- [name](link) - Description.`
 
       ```markdown
-      - [montitaur](https://github.com/peter-trerotola/montitaur) - Block until an external condition holds, then exit with a code that says why.
+      - [monitaur](https://github.com/peter-trerotola/monitaur) - Block until an external condition holds, then exit with a code that says why.
       ```
 
 - [ ] **Claude Code plugin marketplaces** — once a marketplace manifest serving

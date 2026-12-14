@@ -5,10 +5,10 @@ import (
 	"strings"
 )
 
-// The Bash guard looks for a hand-rolled polling loop — the thing montitaur
+// The Bash guard looks for a hand-rolled polling loop — the thing monitaur
 // exists to replace. It is deliberately conservative: a bare `sleep 5`, a
 // `while read` loop that does not sleep, and anything that already calls
-// montitaur all pass. Only a loop that sleeps, or a chain that sleeps
+// monitaur all pass. Only a loop that sleeps, or a chain that sleeps
 // between repeated probes, is refused, because a false deny costs the user a
 // tool call they meant to make.
 var (
@@ -35,7 +35,7 @@ var (
 
 // pollExample is the one-line replacement every deny reason carries. It has
 // to be runnable as written, because the agent will run it.
-const pollExample = `montitaur wait http --url https://api.example.com/health --status 200 --timeout 10m`
+const pollExample = `monitaur wait http --url https://api.example.com/health --status 200 --timeout 10m`
 
 // GuardBash inspects a Bash command line for a hand-rolled polling loop. It
 // returns the reason to deny the call and true, or an empty reason and false
@@ -45,9 +45,9 @@ func GuardBash(cmd string) (string, bool) {
 	if trimmed == "" {
 		return "", false
 	}
-	// A command that already drives montitaur is the behaviour this hook
+	// A command that already drives monitaur is the behaviour this hook
 	// is trying to encourage; never stand in its way.
-	if strings.Contains(trimmed, "montitaur") {
+	if strings.Contains(trimmed, "monitaur") {
 		return "", false
 	}
 
@@ -66,13 +66,13 @@ func GuardBash(cmd string) (string, bool) {
 
 // denyReason explains the refusal and hands over the replacement.
 func denyReason(what string) string {
-	return "montitaur: " + what + ", which burns tokens and wall-clock time " +
+	return "monitaur: " + what + ", which burns tokens and wall-clock time " +
 		"waiting for something the shell could be told to wait for.\n" +
-		"Use `montitaur wait` instead — it blocks until the condition holds and " +
+		"Use `monitaur wait` instead — it blocks until the condition holds and " +
 		"exits 0 (124 on timeout), reporting what happened as one NDJSON event. For example:\n" +
 		"  " + pollExample + "\n" +
 		"Run it as a background Bash command and the harness will wake you when it exits. " +
-		"`montitaur sources` lists the other sources (file, exec, sse) and their flags.\n" +
+		"`monitaur sources` lists the other sources (file, exec, sse) and their flags.\n" +
 		"A single `sleep` is fine; only polling loops are refused.\n" +
-		"Run `montitaur skill` for the full agent guide."
+		"Run `monitaur skill` for the full agent guide."
 }

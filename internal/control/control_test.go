@@ -159,7 +159,7 @@ func TestRunFileRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	rf := RunFile{
 		RunID:     "demo",
-		Argv:      []string{"montitaur", "wait", "file", "--path", "x.log", "--run-id", "demo"},
+		Argv:      []string{"monitaur", "wait", "file", "--path", "x.log", "--run-id", "demo"},
 		Dir:       "/tmp",
 		Source:    "file",
 		Target:    "file:x.log",
@@ -207,7 +207,7 @@ func TestReadRunFileRefusesWidePermissions(t *testing.T) {
 		t.Skip("POSIX permissions do not apply on windows")
 	}
 	dir := t.TempDir()
-	if err := WriteRunFile(dir, RunFile{RunID: "open", Argv: []string{"montitaur", "wait"}}); err != nil {
+	if err := WriteRunFile(dir, RunFile{RunID: "open", Argv: []string{"monitaur", "wait"}}); err != nil {
 		t.Fatalf("WriteRunFile: %v", err)
 	}
 	if err := os.Chmod(RunFilePath(dir, "open"), 0o644); err != nil {
@@ -227,8 +227,8 @@ func TestLiteralSecretIn(t *testing.T) {
 		argv   []string
 		refuse bool
 	}{
-		{"clean env ref token", []string{"montitaur", "wait", "http", "--token", "env:GITHUB_TOKEN"}, false},
-		{"clean cmd ref token inline", []string{"montitaur", "wait", "http", "--token=cmd:gh auth token"}, false},
+		{"clean env ref token", []string{"monitaur", "wait", "http", "--token", "env:GITHUB_TOKEN"}, false},
+		{"clean cmd ref token inline", []string{"monitaur", "wait", "http", "--token=cmd:gh auth token"}, false},
 		{"keychain and keyring refs", []string{"m", "wait", "http", "--token", "keyring:svc"}, false},
 		{"stdin ref", []string{"m", "wait", "http", "--token", "stdin:"}, false},
 		{"literal token", []string{"m", "wait", "http", "--token", "ghp_abc123"}, true},

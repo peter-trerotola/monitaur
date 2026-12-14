@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
   - name: Question, idea or recipe
-    url: https://github.com/peter-trerotola/montitaur/discussions
+    url: https://github.com/peter-trerotola/monitaur/discussions
     about: Ask how to wait for something, share a recipe, or float an idea before it becomes an issue.
   - name: Documentation
-    url: https://peter-trerotola.github.io/montitaur/
+    url: https://peter-trerotola.github.io/monitaur/
     about: The cookbook, the event schema and the threat model.
   - name: Report a security vulnerability
-    url: https://github.com/peter-trerotola/montitaur/security/advisories/new
+    url: https://github.com/peter-trerotola/monitaur/security/advisories/new
     about: Privately, through a draft security advisory — never as a public issue.

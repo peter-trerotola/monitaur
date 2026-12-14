@@ -1,6 +1,6 @@
 package engine
 
-// Exit codes montitaur returns to its caller. They are part of the public
+// Exit codes monitaur returns to its caller. They are part of the public
 // contract: an agent or shell script branches on them, so values are frozen.
 const (
 	// ExitMatched means the wait was satisfied, or the run shut down

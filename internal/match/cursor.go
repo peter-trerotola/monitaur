@@ -9,7 +9,7 @@ import "strconv"
 // the job: a cursor is whatever a jq program rendered out of an item, and
 // comparing two of those renderings is the same question asked one step later.
 // Keeping the ordering here is what lets the engine's live new-only filter and
-// `montitaur match --cursor-from`, which simulates that filter offline, agree
+// `monitaur match --cursor-from`, which simulates that filter offline, agree
 // by construction rather than by two authors remembering the same rules.
 //
 // Two integers are compared numerically, so "9" precedes "10" — a sequence

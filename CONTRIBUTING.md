@@ -1,6 +1,6 @@
-# Contributing to montitaur
+# Contributing to monitaur
 
-Thanks for looking. montitaur is a small, deliberately narrow tool, and the
+Thanks for looking. monitaur is a small, deliberately narrow tool, and the
 bar for a change is that it makes the tool better at one thing: waiting for an
 external event and reporting it as one NDJSON line.
 
@@ -10,10 +10,10 @@ You need Go 1.25 or newer and nothing else. The race-detector target needs a C
 toolchain (whatever `cgo` already uses on your machine).
 
 ```sh
-git clone https://github.com/peter-trerotola/montitaur
-cd montitaur
+git clone https://github.com/peter-trerotola/monitaur
+cd monitaur
 make build
-./montitaur version
+./monitaur version
 ```
 
 Everything CI runs is a make target, so a green `make ci` locally means a green
@@ -35,7 +35,7 @@ pipeline:
 
 ## Architecture: one package, one job, frozen contracts
 
-montitaur is built so that a change can be reasoned about — and reviewed — one
+monitaur is built so that a change can be reasoned about — and reviewed — one
 package at a time. The rule is **one owner per package, and the contracts
 between packages are frozen**:
 

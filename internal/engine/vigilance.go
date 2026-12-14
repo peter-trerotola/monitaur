@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/peter-trerotola/montitaur/internal/event"
+	"github.com/peter-trerotola/monitaur/internal/event"
 )
 
 // The vigilance primitives: two ways of waiting that are not "tell me when
@@ -217,7 +217,7 @@ func (r *runner) emitCounted(ev event.Event) error {
 // PayloadMode selects how much of an observation a match event carries.
 //
 // It is a security control rather than a formatting preference. A match event
-// is how montitaur wakes an agent, and in the ordinary case its payload is a
+// is how monitaur wakes an agent, and in the ordinary case its payload is a
 // sentence somebody else wrote — a Slack message, a webhook body, a NOTIFY
 // payload. Everything that travels is text that will be read by something with
 // the agent's permissions, so the useful question is not "can I see the body?"

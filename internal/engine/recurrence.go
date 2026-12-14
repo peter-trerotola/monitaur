@@ -4,7 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 
-	"github.com/peter-trerotola/montitaur/internal/event/state"
+	"github.com/peter-trerotola/monitaur/internal/event/state"
 )
 
 // DefaultFingerprintCap is how many distinct fingerprints a condition

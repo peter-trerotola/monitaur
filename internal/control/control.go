@@ -24,6 +24,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 )
 
@@ -104,7 +105,14 @@ type Handler func(Request) Response
 type Server struct {
 	ln   net.Listener
 	path string
+
+	mu     sync.Mutex
+	closed bool
+	inwork sync.WaitGroup
 }
+
+// drainWait bounds how long Close waits for in-flight answers to be written.
+const drainWait = 2 * time.Second
 
 // Listen binds runID's control socket in dir and serves h on it.
 //
@@ -140,10 +148,23 @@ func Listen(dir, runID string, h Handler) (*Server, error) {
 // Path returns the socket's location.
 func (s *Server) Path() string { return s.path }
 
-// Close stops listening and removes the socket file.
+// Close stops listening and removes the socket file. It first lets answers
+// already in flight reach their callers (bounded by [drainWait]): a stop
+// request is answered just before the process exits, and without this the
+// caller sees a closed connection instead of the reply.
 func (s *Server) Close() {
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
 	_ = s.ln.Close()
 	_ = os.Remove(s.path)
+
+	drained := make(chan struct{})
+	go func() { s.inwork.Wait(); close(drained) }()
+	select {
+	case <-drained:
+	case <-time.After(drainWait):
+	}
 }
 
 func (s *Server) serve(h Handler) {
@@ -152,7 +173,18 @@ func (s *Server) serve(h Handler) {
 		if err != nil {
 			return
 		}
-		go answer(conn, h)
+		s.mu.Lock()
+		if s.closed {
+			s.mu.Unlock()
+			_ = conn.Close()
+			return
+		}
+		s.inwork.Add(1)
+		s.mu.Unlock()
+		go func() {
+			defer s.inwork.Done()
+			answer(conn, h)
+		}()
 	}
 }
 

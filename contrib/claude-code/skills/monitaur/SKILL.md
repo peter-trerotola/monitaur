@@ -119,6 +119,22 @@ failed later: a **claude.ai remote connector** cannot be waited on, because it
 authenticates with an interactive OAuth flow. Use a local server or a
 token-authenticated endpoint for that service instead.
 
+**A server that signs people in with OAuth** (hosted Slack, Linear and the
+like) can be waited on once a *person* has signed in. You cannot do that step
+and must not try: `monitaur auth login <url>` opens a browser and needs their
+consent, and it refuses to run from an agent or a script. If a wait ends with
+`needs a person to sign in` (or `refused the credential ... sent no
+Authorization header`), stop and tell the user to run, in a terminal of their
+own:
+
+```
+monitaur auth login https://mcp.example.com/mcp
+```
+
+After that, `wait mcp --url ...` (or `--config-ref`) uses the stored login and
+refreshes it by itself, with no flags. `monitaur auth status` shows which logins
+exist and whether they are still valid, and never prints a token.
+
 The payload is the tool's `structuredContent`, or its text when that is JSON —
 so write `--jq` against the tool's documented output. A tool that reports
 failure is a match, not an error; the matcher decides. A missing tool, bad

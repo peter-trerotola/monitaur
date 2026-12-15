@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/peter-trerotola/monitaur/internal/clock"
@@ -91,6 +92,12 @@ type Config struct {
 	// server refuses it, which is how a rotated token takes effect without
 	// restarting the process. It is typically (secret.Resolved).Reresolve.
 	Reresolve func() (string, error)
+
+	// OAuth, when non-nil, authenticates the HTTP transport with a login a
+	// person completed earlier ([StoredOAuth]). It is used instead of
+	// Headers' Authorization, never alongside it, and it never starts a
+	// login of its own.
+	OAuth auth.OAuthHandler
 
 	// Interval is the delay between the start of one call and the next. It
 	// must be positive.
@@ -357,6 +364,7 @@ func (s *Source) transport() mcpsdk.Transport {
 		// enough that asking for the stream would cost more than it
 		// returns. Subscriptions will turn this back on.
 		DisableStandaloneSSE: true,
+		OAuthHandler:         s.cfg.OAuth,
 	}
 }
 

@@ -28,6 +28,12 @@ var (
 	// loop written out longhand.
 	pollChain = regexp.MustCompile(`(?s)\bsleep[ \t]+[0-9.]+[ \t]*(?:&&|;|\n)[ \t]*(?:sudo[ \t]+)?(?:curl|wget|gh|kubectl|docker|aws|git|psql|nc|ping|http)\b`)
 
+	// authLogin matches an invocation of `monitaur auth login` or `auth
+	// logout`, wherever it sits in the command line and through any
+	// global flags. Signing in is a person's act, so an agent is never to
+	// run it.
+	authLogin = regexp.MustCompile(`(?s)\bmonitaur\b(?:[ \t]+-\S+)*[ \t]+auth[ \t]+(?:login|logout)\b`)
+
 	// doneKeyword matches a closing `done`, required before calling a
 	// `for` loop a poller.
 	doneKeyword = regexp.MustCompile(`(?s)(?:^|[;&|(\n])[ \t]*done\b`)
@@ -44,6 +50,11 @@ func GuardBash(cmd string) (string, bool) {
 	trimmed := strings.TrimSpace(cmd)
 	if trimmed == "" {
 		return "", false
+	}
+	// Checked before the "already calls monitaur" pass-through below, which
+	// would otherwise wave it through.
+	if authLogin.MatchString(trimmed) {
+		return authReason, true
 	}
 	// A command that already drives monitaur is the behaviour this hook
 	// is trying to encourage; never stand in its way.
@@ -63,6 +74,15 @@ func GuardBash(cmd string) (string, bool) {
 	}
 	return "", false
 }
+
+// authReason is the refusal for an agent running `monitaur auth login`. It tells
+// the agent what to say to the person, because the agent cannot do this itself.
+const authReason = "monitaur: signing in is for a person. `monitaur auth login` opens a browser and takes " +
+	"their consent, and an agent must not run it (or `auth logout`).\n" +
+	"Tell the user to run this in a terminal of their own, not through you:\n" +
+	"  monitaur auth login <server-url>\n" +
+	"Once they have, `monitaur wait mcp --url <server-url> ...` uses the stored login and refreshes it by itself. " +
+	"`monitaur auth status` shows which logins exist, without showing any token."
 
 // denyReason explains the refusal and hands over the replacement.
 func denyReason(what string) string {

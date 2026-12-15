@@ -306,7 +306,11 @@ Context Protocol server — started locally with `--server-cmd`, reached over
 HTTP with `--url`, or taken from a config your agent already has with
 `--config-ref <file>#<server>` — so anything an agent can ask becomes
 something monitaur can wait for. It replaced the hand-built `slack` source
-in v2; see [the cookbook](docs/cookbook.md#wait-on-any-mcp-server).
+in v2; see [the cookbook](docs/cookbook.md#wait-on-any-mcp-server). A hosted
+server that signs people in with OAuth works too, once *you* have run
+`monitaur auth login <url>` in a terminal — the one step monitaur refuses to let
+an agent or a script do. After that, waits use and refresh the stored login by
+themselves.
 
 ## Payloads are untrusted input
 

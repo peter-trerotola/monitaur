@@ -477,8 +477,37 @@ of those: the engine reconnects after a backoff, because a server that
 restarted is exactly what retrying is for.
 
 **Not in v1:** resource *subscriptions* (`notifications/resources/updated` as a
-push source rather than a poll) and the OAuth 2.1 flow remote connectors use.
-Both are additive, and neither changes the shape above.
+push source rather than a poll), and an OAuth login for claude.ai remote
+connectors (which `--config-ref` still refuses, above). Both are additive, and
+neither changes the shape above.
+
+### A server that signs people in
+
+A hosted MCP server that uses OAuth (Slack's, Linear's) can be waited on once a
+person has signed in to it. Signing in is deliberately the one thing monitaur
+will not let an agent or a script do:
+
+```console
+$ monitaur auth login https://mcp.example.com/mcp      # you, in a terminal
+monitaur will ask mcp.example.com to let it read on your behalf, and keep the login on this machine.
+Type the host name to continue: mcp.example.com
+
+Sign in to mcp.example.com in your browser:
+  https://auth.example.com/authorize?...
+signed in to https://mcp.example.com/mcp
+stored in the OS keychain
+```
+
+From then on no flags are needed. A `wait mcp` against that URL (given directly,
+or read from a `--config-ref` entry) uses the stored login and refreshes it
+itself, writing the renewed tokens back. An explicit `--token` or an
+`Authorization` header always wins over the stored login.
+
+`monitaur auth status` lists the logins and whether each is still valid, without
+printing a token; `monitaur auth logout <url>` forgets one. When the server
+revokes a login the wait ends (exit 3) with `needs a person to sign in again`.
+`--client-id` (and `--client-secret env:NAME`) use a client you registered with
+the server, for servers that do not register clients automatically.
 
 The config-file form carries everything but the matcher-side flags:
 

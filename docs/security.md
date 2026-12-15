@@ -326,14 +326,23 @@ never by reshaping the command to evade it.
 
 ## What monitaur never does
 
-- **It never stores a credential.** There is no credential cache, no config
-  file monitaur writes tokens into, no state the next run inherits. The state
-  file holds events, sequence numbers and dedupe keys — and passes through the
-  redactor on the way to disk.
-- **It never refreshes or exchanges a credential.** There is no OAuth flow, no
-  device-code dance, no refresh-token round trip, no "log in with" anything.
-  Re-resolution asks *your* source for the current value; it never asks an
-  identity provider for a new one.
+- **It never stores a credential you did not ask it to.** There is no
+  credential cache and no config file monitaur writes tokens into. The one
+  exception is a login you make yourself with `monitaur auth login`, which is
+  kept in the OS keychain (or, where there is no keychain, a file only you can
+  read), the way Claude Code keeps its own. The state file holds events,
+  sequence numbers and dedupe keys — and passes through the redactor on the way
+  to disk.
+- **It never starts a login on its own.** `monitaur auth login` is the only OAuth
+  flow, and it is for people: it opens a browser, takes your consent, and refuses
+  to run from an agent, a script or a shell an agent started. A wait only ever
+  *uses* a login you made and *refreshes* it — a token request to that server's
+  own authorization server, and nowhere else. If the server revokes the login,
+  the wait ends and tells you to sign in again; it never opens a browser. The
+  refreshed tokens are written back to the same store, and every token value is
+  registered with the redactor, including ones the server rotates mid-run.
+  Re-resolution of a `--token` still asks *your* source for the current value; it
+  never asks an identity provider.
 - **It never sends a credential anywhere but the target you named.** No
   telemetry, no crash reporting, no phone-home. There is no network listener at
   all: `monitaur serve` speaks MCP over stdin and stdout.

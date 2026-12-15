@@ -396,6 +396,47 @@ func TestRefusedCredentialWithNoReresolveIsFatal(t *testing.T) {
 	}
 }
 
+func TestRefusedWithNoCredentialSentSaysSo(t *testing.T) {
+	t.Parallel()
+	url := testkit.MCPHTTPServer(t, testkit.MCPScript{Tools: []string{"probe"}, Token: "good-token"})
+
+	_, err := firstObservationErr(t, mcpsrc.Config{
+		URL:      url,
+		Tool:     "probe",
+		Interval: 10 * time.Millisecond,
+	})
+	if err == nil {
+		t.Fatal("an unauthenticated request to a protected server was not reported")
+	}
+	if !source.IsFatal(err) {
+		t.Errorf("error %v is not fatal", err)
+	}
+	for _, want := range []string{"sent no Authorization header", "--token", "OAuth"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
+	}
+}
+
+func TestRefusedWithCredentialSentOmitsNoCredentialHint(t *testing.T) {
+	t.Parallel()
+	url := testkit.MCPHTTPServer(t, testkit.MCPScript{Tools: []string{"probe"}, Token: "good-token"})
+
+	_, err := firstObservationErr(t, mcpsrc.Config{
+		URL:        url,
+		Headers:    map[string]string{"Authorization": "Bearer " + mcpsrc.TokenPlaceholder},
+		TokenValue: "wrong-token",
+		Tool:       "probe",
+		Interval:   10 * time.Millisecond,
+	})
+	if err == nil {
+		t.Fatal("a wrong credential was not reported")
+	}
+	if strings.Contains(err.Error(), "sent no Authorization header") {
+		t.Errorf("error %q claims no credential was sent, but one was", err)
+	}
+}
+
 func TestUnreachableServerIsRetryable(t *testing.T) {
 	t.Parallel()
 	// Port 0 on the loopback is never listening, so this is a connection

@@ -173,8 +173,8 @@ func (s *Source) wrap(what string, err error) error {
 	}
 	switch classify(err) {
 	case kindAuth:
-		return source.Fatal(fmt.Errorf("mcpsrc: %s: %s refused the credential: %w",
-			what, s.serverLabel(), err))
+		return source.Fatal(fmt.Errorf("mcpsrc: %s: %s refused the credential: %w%s",
+			what, s.serverLabel(), err, s.noCredentialHint()))
 	case kindUnstartable:
 		return source.Fatal(fmt.Errorf("mcpsrc: %s: cannot start the server %q: %w; check the command is installed and on PATH",
 			what, s.serverLabel(), err))
@@ -193,4 +193,24 @@ func (s *Source) wrap(what string, err error) error {
 		// right answer to a server that restarted.
 		return fmt.Errorf("mcpsrc: %s: %w", what, err)
 	}
+}
+
+// noCredentialHint explains a 401 from a remote server that was never sent a
+// credential. A bare "Unauthorized" there reads like a bad token, when the
+// real situation is that nothing was offered: either the server wants a static
+// token monitaur was not given, or it only speaks interactive OAuth, which a
+// headless poller cannot do. It is empty when a credential was sent, since
+// then the plain message is already the whole story.
+func (s *Source) noCredentialHint() string {
+	if s.cfg.URL == "" || s.cfg.OAuth != nil {
+		return ""
+	}
+	for k := range s.cfg.Headers {
+		if strings.EqualFold(k, "Authorization") {
+			return ""
+		}
+	}
+	return "; monitaur sent no Authorization header. If the server accepts a static token, " +
+		"pass --token env:NAME (or --header). If it signs people in with OAuth, " +
+		"a person can run `monitaur auth login " + s.cfg.URL + "` in a terminal once"
 }

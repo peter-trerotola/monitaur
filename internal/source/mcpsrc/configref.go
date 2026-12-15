@@ -32,6 +32,11 @@ type ServerSpec struct {
 	URL string
 	// Headers are the headers the file says to send.
 	Headers map[string]string
+	// OAuthClientID and OAuthCallbackPort are the entry's pre-registered
+	// OAuth client and the loopback port its redirect URI uses, when the
+	// file names them. Neither is a secret.
+	OAuthClientID     string
+	OAuthCallbackPort int
 }
 
 // Stdio reports whether the spec describes a local command rather than an
@@ -49,6 +54,13 @@ type serverEntry struct {
 	Env     map[string]string `json:"env"`
 	URL     string            `json:"url"`
 	Headers map[string]string `json:"headers"`
+	// OAuth is Claude Code's block for a server whose authorization server
+	// does not register clients automatically: the client id of an app that
+	// was registered by hand, and the loopback port its redirect URI names.
+	OAuth *struct {
+		ClientID     string `json:"clientId"`
+		CallbackPort int    `json:"callbackPort"`
+	} `json:"oauth"`
 }
 
 // configDoc is as much of the file as matters here. Claude Code's
@@ -203,11 +215,16 @@ func (e serverEntry) spec(path, name string) (ServerSpec, error) {
 				"%s is an sse-transport server, which this version does not speak; "+
 					"monitaur speaks the streamable-http transport that replaced it", where)
 		}
-		return ServerSpec{
+		sp := ServerSpec{
 			Name:    name,
 			URL:     e.URL,
 			Headers: e.Headers,
-		}, nil
+		}
+		if e.OAuth != nil {
+			sp.OAuthClientID = strings.TrimSpace(e.OAuth.ClientID)
+			sp.OAuthCallbackPort = e.OAuth.CallbackPort
+		}
+		return sp, nil
 	}
 
 	return ServerSpec{

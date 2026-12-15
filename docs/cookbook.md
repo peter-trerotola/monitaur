@@ -489,8 +489,7 @@ will not let an agent or a script do:
 
 ```console
 $ monitaur auth login https://mcp.example.com/mcp      # you, in a terminal
-monitaur will ask mcp.example.com to let it read on your behalf, and keep the login on this machine.
-Type the host name to continue: mcp.example.com
+Signing in to mcp.example.com. monitaur will ask it to let it read on your behalf, and keep the login on this machine.
 
 Sign in to mcp.example.com in your browser:
   https://auth.example.com/authorize?...
@@ -506,8 +505,12 @@ itself, writing the renewed tokens back. An explicit `--token` or an
 `monitaur auth status` lists the logins and whether each is still valid, without
 printing a token; `monitaur auth logout <url>` forgets one. When the server
 revokes a login the wait ends (exit 3) with `needs a person to sign in again`.
-`--client-id` (and `--client-secret env:NAME`) use a client you registered with
-the server, for servers that do not register clients automatically.
+Some servers will not register a program automatically. Slack's is one: it
+only accepts a client id from an app registered with it, which is what Claude's
+Slack plugin ships in its config as `oauth.clientId`. When you sign in with
+`--config-ref`, monitaur reads that `oauth` block (`clientId`, `callbackPort`)
+by itself; otherwise pass `--client-id` (and `--client-secret env:NAME` if the
+app has a secret) and, if its redirect URI fixes one, `--port`.
 
 The config-file form carries everything but the matcher-side flags:
 

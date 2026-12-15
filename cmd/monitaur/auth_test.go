@@ -8,6 +8,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -31,6 +32,7 @@ type fakeOAuth struct {
 	access   string // the access token the MCP endpoint currently accepts
 	refresh  int    // refreshes served
 	verifier bool   // a PKCE verifier was presented at the token endpoint
+	noDCR    bool   // the authorization server offers no client registration
 }
 
 func newFakeOAuth(t *testing.T) *fakeOAuth {
@@ -53,7 +55,7 @@ func newFakeOAuth(t *testing.T) *fakeOAuth {
 			writeJSON(w, map[string]any{"resource": base + "/mcp", "authorization_servers": []string{base}})
 			return
 		}
-		writeJSON(w, map[string]any{
+		meta := map[string]any{
 			"issuer":                                base,
 			"authorization_endpoint":                base + "/authorize",
 			"token_endpoint":                        base + "/token",
@@ -62,7 +64,11 @@ func newFakeOAuth(t *testing.T) *fakeOAuth {
 			"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
 			"code_challenge_methods_supported":      []string{"S256"},
 			"token_endpoint_auth_methods_supported": []string{"none"},
-		})
+		}
+		if f.noDCR {
+			delete(meta, "registration_endpoint")
+		}
+		writeJSON(w, meta)
 	})
 	mux.HandleFunc("/register", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusCreated)
@@ -264,22 +270,6 @@ func runOnce(t *testing.T, cfg mcpsrc.Config) {
 	}
 }
 
-func TestAuthLoginRequiresTheHostToBeTyped(t *testing.T) {
-	t.Parallel()
-	f := newFakeOAuth(t)
-	vault := secret.NewOAuthVaultWith(&secret.MemoryBlobBackend{})
-	d := testAuthDeps(vault)
-	d.openBrowser = func(string) error { t.Error("a browser was opened without confirmation"); return nil }
-
-	_, err := runAuth(t, d, "yes\n", "login", f.endpoint(), "--timeout", "5s")
-	if err == nil || exitCodeFor(err) != exitUsage {
-		t.Fatalf("an unconfirmed login = %v, want a usage error", err)
-	}
-	if all, _ := vault.List(); len(all) != 0 {
-		t.Error("something was stored without confirmation")
-	}
-}
-
 func TestCheckHumanRefusesAgentsAndNonTerminals(t *testing.T) {
 	t.Parallel()
 	null, err := os.Open(os.DevNull)
@@ -320,5 +310,42 @@ func TestAuthLoginRefusesWithoutAHuman(t *testing.T) {
 	_, err := runAuth(t, d, "example.com\n", "login", "https://example.com/mcp")
 	if err == nil || exitCodeFor(err) != exitUsage {
 		t.Fatalf("login from a non-terminal = %v, want a usage error", err)
+	}
+}
+
+func TestAuthLoginWithoutRegistrationSaysWhatToDo(t *testing.T) {
+	t.Parallel()
+	f := newFakeOAuth(t)
+	f.noDCR = true
+	d := testAuthDeps(secret.NewOAuthVaultWith(&secret.MemoryBlobBackend{}))
+
+	_, err := runAuth(t, d, "", "login", f.endpoint(), "--timeout", "10s")
+	if err == nil || !strings.Contains(err.Error(), "--client-id") {
+		t.Fatalf("login = %v, want a message that points at --client-id", err)
+	}
+}
+
+func TestAuthLoginTakesTheClientFromTheConfigEntry(t *testing.T) {
+	t.Parallel()
+	f := newFakeOAuth(t)
+	f.noDCR = true
+	vault := secret.NewOAuthVaultWith(&secret.MemoryBlobBackend{})
+	d := testAuthDeps(vault)
+
+	cfg := filepath.Join(t.TempDir(), ".mcp.json")
+	doc := `{"mcpServers":{"slack":{"type":"http","url":"` + f.endpoint() + `","oauth":{"clientId":"preset-client"}}}}`
+	if err := os.WriteFile(cfg, []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runAuth(t, d, "", "login", "--config-ref", cfg+"#slack", "--timeout", "30s")
+	if err != nil {
+		t.Fatalf("login: %v\n%s", err, out)
+	}
+	g, err := vault.Load(f.endpoint())
+	if err != nil {
+		t.Fatalf("no login was stored: %v", err)
+	}
+	if g.ClientID != "preset-client" {
+		t.Errorf("ClientID = %q, want the entry's oauth.clientId", g.ClientID)
 	}
 }

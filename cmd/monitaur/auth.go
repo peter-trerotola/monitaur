@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -199,9 +198,7 @@ func runAuthLogin(cmd *cobra.Command, d *authDeps, lf *loginFlags, args []string
 	}
 	u, _ := url.Parse(serverURL)
 
-	if err := confirmHost(cmd, u.Hostname()); err != nil {
-		return err
-	}
+	cmd.PrintErrf("Signing in to %s. monitaur will ask it to let it read on your behalf, and keep the login on this machine.\n", u.Hostname())
 
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", lf.port))
 	if err != nil {
@@ -209,6 +206,11 @@ func runAuthLogin(cmd *cobra.Command, d *authDeps, lf *loginFlags, args []string
 	}
 	defer func() { _ = ln.Close() }()
 	redirect := fmt.Sprintf("http://%s/callback", ln.Addr().String())
+	if lf.clientID != "" {
+		// A hand-registered client's redirect URI is matched exactly, and
+		// the apps people register name localhost, not the numeric address.
+		redirect = fmt.Sprintf("http://localhost:%d/callback", ln.Addr().(*net.TCPAddr).Port)
+	}
 
 	cb := newCallbackServer(ln)
 	defer cb.close()
@@ -275,6 +277,11 @@ func runAuthLogin(cmd *cobra.Command, d *authDeps, lf *loginFlags, args []string
 		if ctx.Err() != nil {
 			return fmt.Errorf("the login was not finished in time (%s): %w", lf.timeout, err)
 		}
+		if strings.Contains(err.Error(), "no configured client registration methods") {
+			return fmt.Errorf("%s does not let programs register themselves, so it needs a client id from "+
+				"an app registered with it. Pass --client-id (and --client-secret env:NAME if it has one), "+
+				"or use a config entry that carries an oauth.clientId: %w", u.Hostname(), err)
+		}
 		return fmt.Errorf("the login failed: %w", err)
 	}
 	_ = sess.Close()
@@ -331,27 +338,19 @@ func loginTarget(lf *loginFlags, args []string) (string, error) {
 		if spec.Stdio() {
 			return "", fmt.Errorf("%s is a local stdio server, which has no login to make", lf.configRef)
 		}
+		// The entry's pre-registered client is the default; a flag overrides it.
+		if lf.clientID == "" {
+			lf.clientID = spec.OAuthClientID
+		}
+		if lf.port == 0 {
+			lf.port = spec.OAuthCallbackPort
+		}
 		return secret.NormalizeServerURL(spec.URL)
 	case len(args) == 1:
 		return secret.NormalizeServerURL(args[0])
 	default:
 		return "", errors.New("give a server URL or --config-ref FILE#NAME")
 	}
-}
-
-// confirmHost makes the person type the host they are signing in to. It is a
-// speed bump, not a lock: it exists so that a login is never one stray Enter.
-func confirmHost(cmd *cobra.Command, host string) error {
-	cmd.PrintErrf("monitaur will ask %s to let it read on your behalf, and keep the login on this machine.\n", host)
-	cmd.PrintErrf("Type the host name to continue: ")
-	line, err := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return fmt.Errorf("read the confirmation: %w", err)
-	}
-	if !strings.EqualFold(strings.TrimSpace(line), host) {
-		return usagef("not confirmed (expected %q); nothing was done", host)
-	}
-	return nil
 }
 
 func runAuthStatus(cmd *cobra.Command, d *authDeps, args []string) error {

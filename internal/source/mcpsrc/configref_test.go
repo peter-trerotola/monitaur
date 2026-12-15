@@ -299,3 +299,20 @@ func TestLoadConfigRefReportsAFileWithNoServers(t *testing.T) {
 		t.Errorf("error %q does not say the file declares no servers", err)
 	}
 }
+
+func TestLoadConfigRefReadsAnOAuthClient(t *testing.T) {
+	t.Parallel()
+	raw := []byte(`{"mcpServers":{"slack":{"type":"http","url":"https://mcp.slack.com/mcp",` +
+		`"oauth":{"clientId":"123.456","callbackPort":3118}}}}`)
+	path := filepath.Join(t.TempDir(), ".mcp.json")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	spec, err := mcpsrc.LoadConfigRef(path + "#slack")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec.OAuthClientID != "123.456" || spec.OAuthCallbackPort != 3118 {
+		t.Errorf("oauth = %q, %d", spec.OAuthClientID, spec.OAuthCallbackPort)
+	}
+}

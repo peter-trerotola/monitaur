@@ -78,3 +78,37 @@ func TestGuardBashAllowsEverythingElse(t *testing.T) {
 		})
 	}
 }
+
+func TestGuardBashDeniesAnAgentSigningIn(t *testing.T) {
+	for _, cmd := range []string{
+		"monitaur auth login https://mcp.slack.com/mcp",
+		"monitaur --quiet auth login --config-ref ~/.claude.json#slack",
+		"cd ~/Code && monitaur auth login https://x.example/mcp",
+		"/opt/homebrew/bin/monitaur auth logout https://x.example/mcp",
+		"echo hi; monitaur auth   login https://x.example/mcp",
+	} {
+		reason, deny := hookio.GuardBash(cmd)
+		if !deny {
+			t.Errorf("GuardBash(%q) allowed an agent to sign in", cmd)
+			continue
+		}
+		for _, want := range []string{"for a person", "terminal of their own"} {
+			if !strings.Contains(reason, want) {
+				t.Errorf("reason for %q does not contain %q: %s", cmd, want, reason)
+			}
+		}
+	}
+}
+
+func TestGuardBashAllowsReadingLoginState(t *testing.T) {
+	for _, cmd := range []string{
+		"monitaur auth status",
+		"monitaur auth status https://mcp.slack.com/mcp",
+		"monitaur wait mcp --url https://mcp.slack.com/mcp --tool t --jq true",
+		"grep -n 'auth login' README.md",
+	} {
+		if reason, deny := hookio.GuardBash(cmd); deny {
+			t.Errorf("GuardBash(%q) denied a harmless command: %s", cmd, reason)
+		}
+	}
+}

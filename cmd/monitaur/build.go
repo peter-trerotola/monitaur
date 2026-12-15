@@ -13,6 +13,7 @@ import (
 	"github.com/peter-trerotola/monitaur/internal/match"
 	"github.com/peter-trerotola/monitaur/internal/secret"
 	"github.com/peter-trerotola/monitaur/internal/source/httpsrc"
+	"github.com/peter-trerotola/monitaur/internal/source/mcpsrc"
 )
 
 // buildCtx is everything the source builders need beyond the condition
@@ -28,6 +29,15 @@ type buildCtx struct {
 	// discards, which is what every test constructing a buildCtx by hand
 	// gets.
 	announce func(string)
+	// oauth is where a login made with `monitaur auth login` is found. Nil
+	// means a run never looks for one, which is what every test
+	// constructing a buildCtx by hand gets: no test should reach the
+	// developer's real keychain.
+	oauth *secret.OAuthVault
+	// redact teaches the event redactor a value learned after the run
+	// started, such as a token the server rotated on refresh. Nil
+	// discards.
+	redact func(name, value string)
 }
 
 // resolvedToken is a credential together with the means to fetch it again
@@ -417,3 +427,38 @@ func engineOptions(f *config.File, rf *runFlags, bc *buildCtx, enc *event.Encode
 // maxCount is a match count no run can reach, used to express "stream
 // forever" in terms of the engine's count.
 const maxCount = int(^uint(0) >> 1)
+
+// attachStoredLogin points an HTTP mcp source at the login a person made with
+// `monitaur auth login`, when there is one and nothing else was offered.
+//
+// An explicit credential always wins: a --token, or an Authorization header
+// from --header or the config entry, means the person chose how this run
+// authenticates. The stored login is the fallback for a server that wants a
+// sign-in and was given nothing. It is only ever used and refreshed here; a
+// login is never started from a run.
+func (bc *buildCtx) attachStoredLogin(cfg *mcpsrc.Config) {
+	if bc.oauth == nil || cfg.URL == "" || cfg.TokenValue != "" {
+		return
+	}
+	for k := range cfg.Headers {
+		if strings.EqualFold(k, "Authorization") {
+			return
+		}
+	}
+	g, err := bc.oauth.Load(cfg.URL)
+	if err != nil {
+		return // no login for this server, or none reachable: not this function's business
+	}
+	cfg.OAuth = mcpsrc.NewStoredOAuth(g, bc.oauth, mcpsrc.StoredOAuthHooks{
+		OnToken: func(v string) {
+			if bc.redact != nil {
+				bc.redact("oauth token", v)
+			}
+		},
+		Warn: func(msg string) {
+			if bc.announce != nil {
+				bc.announce(msg)
+			}
+		},
+	})
+}

@@ -73,6 +73,9 @@ func serveRunner() mcp.RunFunc {
 			secrets: secret.NewStore(strings.NewReader("")),
 		}
 
+		bc.oauth = secret.NewOAuthVault()
+		bc.redact = enc.Redactor().Register
+
 		opts, st, _, err := engineOptions(f, &runFlags{}, bc, enc, false)
 		if err != nil {
 			return engine.Result{ExitCode: exitUsage, Reason: err.Error()}, err

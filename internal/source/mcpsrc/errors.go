@@ -166,6 +166,11 @@ func (s *Source) wrap(what string, err error) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
+	if errors.Is(err, ErrLoginRequired) || strings.Contains(err.Error(), ErrLoginRequired.Error()) {
+		return source.Fatal(fmt.Errorf("mcpsrc: %s: %s needs a person to sign in again (%w). "+
+			"Run `monitaur auth login %s` in a terminal yourself; an agent or a script cannot do it",
+			what, s.serverLabel(), err, s.cfg.URL))
+	}
 	switch classify(err) {
 	case kindAuth:
 		return source.Fatal(fmt.Errorf("mcpsrc: %s: %s refused the credential: %w",

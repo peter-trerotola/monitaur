@@ -157,6 +157,8 @@ func runEngine(cmd *cobra.Command, rf *runFlags, f *config.File, bc *buildCtx, w
 	// log event on the diagnostic stream: the encoder is the only writer,
 	// and it is safe to call from a source's own goroutine.
 	bc.announce = func(msg string) { _ = enc.Encode(event.Log(nowUTC(), msg)) }
+	bc.oauth = secret.NewOAuthVault()
+	bc.redact = enc.Redactor().Register
 
 	opts, st, runID, err := engineOptions(f, rf, bc, enc, watchForever)
 	if err != nil {

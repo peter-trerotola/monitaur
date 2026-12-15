@@ -439,6 +439,7 @@ var mcpSourceDef = &sourceDef{
 		default:
 			cfg.URL = c.URL
 		}
+		bc.attachStoredLogin(&cfg)
 		return mcpsrc.New(cfg)
 	},
 }

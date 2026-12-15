@@ -97,6 +97,7 @@ func newRootCmd() *cobra.Command {
 		newHookCmd(),
 		newServeCmd(),
 		newSkillCmd(),
+		newAuthCmd(),
 		newVersionCmd(),
 	)
 	return root

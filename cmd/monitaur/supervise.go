@@ -107,6 +107,13 @@ func bridge(ctx context.Context, ctl chan engine.ControlRequest, done <-chan str
 	case r := <-reply:
 		return control.Response{OK: r.OK, Message: r.Message, Data: r.Data}
 	case <-done:
+		// The engine may have answered just before shutting down; that
+		// answer is the true one.
+		select {
+		case r := <-reply:
+			return control.Response{OK: r.OK, Message: r.Message, Data: r.Data}
+		default:
+		}
 		return control.Response{OK: false, Message: "the run stopped before answering"}
 	case <-timer.C:
 		return control.Response{OK: false, Message: "the run did not answer in time"}

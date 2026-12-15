@@ -202,7 +202,7 @@ func (s *Source) wrap(what string, err error) error {
 // headless poller cannot do. It is empty when a credential was sent, since
 // then the plain message is already the whole story.
 func (s *Source) noCredentialHint() string {
-	if s.cfg.URL == "" {
+	if s.cfg.URL == "" || s.cfg.OAuth != nil {
 		return ""
 	}
 	for k := range s.cfg.Headers {
@@ -211,6 +211,6 @@ func (s *Source) noCredentialHint() string {
 		}
 	}
 	return "; monitaur sent no Authorization header. If the server accepts a static token, " +
-		"pass --token env:NAME (or --header). If it only offers interactive OAuth " +
-		"(the host app signs you in), monitaur cannot authenticate to it"
+		"pass --token env:NAME (or --header). If it signs people in with OAuth, " +
+		"a person can run `monitaur auth login " + s.cfg.URL + "` in a terminal once"
 }

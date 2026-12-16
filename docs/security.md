@@ -71,14 +71,14 @@ all: the silence is monitaur's own observation.
    fields your `--extract` expressions named, and no body:
 
    ```sh
-   monitaur wait mcp --config-ref ~/.claude.json#slack \
-     --tool get_channel_history --args '{"channel_id":"C0123ABCD"}' \
-     --items '.messages[]' --key .ts --cursor .ts --emit new \
-     --extract who=.user --extract at=.ts \
+   monitaur wait mcp --config-ref ~/.claude.json#linear \
+     --tool list_comments --args '{"issueId":"ENG-4821"}' \
+     --items '.comments[]' --key .id --cursor .createdAt --emit new \
+     --extract who=.user.name --extract at=.createdAt \
      --payload extracted --timeout 1h
    ```
 
-   The wait still fires on the message; the message's *text* never reaches the
+   The wait still fires on the comment; the comment's *text* never reaches the
    reader. When you do need the text, you have at least decided to.
 2. **`--payload none`** when the fact of the event is the whole answer — a
    deploy finished, a heartbeat stopped.

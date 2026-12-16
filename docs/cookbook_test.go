@@ -240,7 +240,7 @@ var fixtures = map[string]fixture{
 		files:      []string{"gh-config"},
 		wantStdout: "ok, 2 condition(s)",
 	},
-	"mcp-slack-approval": {
+	"mcp-linear-approval": {
 		setup:      fakeMCP,
 		wantNDJSON: true,
 		wantMatch:  true,
@@ -250,8 +250,8 @@ var fixtures = map[string]fixture{
 		wantStdout: "ok, 2 condition(s)",
 	},
 	// The chat recipe is the one the new-only mode exists for, so it is run
-	// against a server whose message array really does grow between calls:
-	// two messages on the first poll (the baseline, reported as nothing),
+	// against a server whose comment array really does grow between calls:
+	// two comments on the first poll (the baseline, reported as nothing),
 	// three from the second poll on. Exactly one match must come out.
 	"mcp-chat-new": {
 		setup:      growingMCP([]int{2, 3}),
@@ -259,7 +259,7 @@ var fixtures = map[string]fixture{
 		wantMatch:  true,
 	},
 	// The escalation recipe polls a page that does *not* change: the same
-	// message, every tick, which is what `seen_count >= 3` is counting.
+	// comment, every tick, which is what `seen_count >= 3` is counting.
 	"mcp-escalate": {
 		setup:      growingMCP([]int{1}),
 		wantNDJSON: true,
@@ -452,7 +452,7 @@ type mcpScript struct {
 }
 
 // scriptedMCP stands up the fake MCP server returning one fixed tool result,
-// substituted for the documented server command. fakeMCP is the Slack-shaped
+// substituted for the documented server command. fakeMCP is the Linear-shaped
 // special case of this; anything else that answers a single question — a
 // Snowflake query tool, say — needs only the script.
 func scriptedMCP(s mcpScript) func(*testing.T, string) map[string]string {
@@ -620,9 +620,9 @@ func fakeMCP(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	script := filepath.Join(dir, "mcp-script.json")
 	body := `{
-  "server_name": "slack-mcp-server",
-  "tools": ["get_channel_history", "conversations_add_message"],
-  "results": [{"text": "{\"messages\":[{\"user\":\"U024BE7LH\",\"text\":\"ship it\",\"ts\":\"1797003764.000200\"}]}"}]
+  "server_name": "linear-mcp-server",
+  "tools": ["list_comments", "create_comment"],
+  "results": [{"text": "{\"comments\":[{\"id\":\"c-301\",\"body\":\"ship it\",\"createdAt\":\"2026-12-12T05:02:40Z\",\"user\":{\"name\":\"alex\"}}]}"}]
 }`
 	if err := os.WriteFile(script, []byte(body), 0o600); err != nil {
 		t.Fatalf("write mcp script: %v", err)
@@ -630,9 +630,9 @@ func fakeMCP(t *testing.T, dir string) map[string]string {
 	// The recipe refers to its credential by reference, and resolution
 	// happens before anything starts, so the variable has to exist. Its
 	// value is never used: the fake authenticates nobody.
-	t.Setenv("SLACK_MCP_XOXP_TOKEN", "not-a-real-token")
+	t.Setenv("LINEAR_API_KEY", "not-a-real-token")
 	return map[string]string{
-		"npx -y slack-mcp-server": filepath.Join(binDir, mcpFakeName) + " -script " + script,
+		"npx -y linear-mcp-server": filepath.Join(binDir, mcpFakeName) + " -script " + script,
 	}
 }
 
@@ -645,24 +645,24 @@ func growingMCP(counts []int) func(*testing.T, string) map[string]string {
 		t.Helper()
 		script := filepath.Join(dir, "mcp-grow.json")
 		body := `{
-  "server_name": "slack-mcp-server",
-  "tools": ["get_channel_history"],
+  "server_name": "linear-mcp-server",
+  "tools": ["list_comments"],
   "grow": {
-    "field": "messages",
+    "field": "comments",
     "counts": [` + joinInts(counts) + `],
     "items": [
-      {"user":"U024BE7LH","text":"disk full","ts":"1797003764.000200"},
-      {"user":"U024BE7LH","text":"disk full","ts":"1797003765.000300"},
-      {"user":"U024BE7LH","text":"disk full","ts":"1797003766.000400"}
+      {"id":"c-301","body":"disk full","createdAt":"2026-12-12T05:02:31Z","user":{"name":"alex"}},
+      {"id":"c-302","body":"disk full","createdAt":"2026-12-12T05:02:32Z","user":{"name":"alex"}},
+      {"id":"c-303","body":"disk full","createdAt":"2026-12-12T05:02:33Z","user":{"name":"alex"}}
     ]
   }
 }`
 		if err := os.WriteFile(script, []byte(body), 0o600); err != nil {
 			t.Fatalf("write mcp script: %v", err)
 		}
-		t.Setenv("SLACK_MCP_XOXP_TOKEN", "not-a-real-token")
+		t.Setenv("LINEAR_API_KEY", "not-a-real-token")
 		return map[string]string{
-			"npx -y slack-mcp-server": filepath.Join(binDir, mcpFakeName) + " -script " + script,
+			"npx -y linear-mcp-server": filepath.Join(binDir, mcpFakeName) + " -script " + script,
 		}
 	}
 }

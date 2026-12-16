@@ -18,6 +18,15 @@ one.
 **The supervision release.** A wait that keeps state under a run id can now be
 steered from another terminal — no daemon, no restart.
 
+### Documentation
+
+- Slack is no longer the flagship MCP example. There is no workable headless
+  Slack MCP path today — the Slack MCP server people actually have is a
+  claude.ai remote connector behind interactive OAuth, which monitaur cannot
+  wait on — so every user-facing example now uses a service with a real
+  local/stdio path (Linear comments, GitHub). The retired `monitaur wait slack`
+  compat stub is unchanged: it still exits 2 and names the `mcp` replacement.
+
 ### Added
 
 - `monitaur poke <run-id>` — control a live wait over a private unix socket

@@ -60,7 +60,7 @@ func newAuthCmdWith(d *authDeps) *cobra.Command {
 		Use:   "auth",
 		Short: "Sign monitaur in to a server that uses OAuth (people only)",
 		Long: "auth manages the logins monitaur uses to wait on an MCP server that signs\n" +
-			"people in with OAuth, such as a hosted Slack or Linear server.\n\n" +
+			"people in with OAuth, such as a hosted Linear server.\n\n" +
 			"`auth login` opens a browser and takes a person's consent. It refuses to\n" +
 			"run for an agent or a script, and nothing else in monitaur can start one:\n" +
 			"a wait only ever uses, and refreshes, a login a person already made.\n" +

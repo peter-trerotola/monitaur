@@ -195,7 +195,7 @@ everything it emits.
 - Wait for a CI run or PR check to finish instead of re-checking it every turn
 - Wait for a deploy's health endpoint to return the right JSON
 - Wait for a log file to show a line, or a build artifact to appear
-- Wait for a human to reply in Slack before proceeding, via a Slack MCP server
+- Wait for a human to approve in a Linear issue comment before proceeding, via a Linear MCP server
 - Turn an ntfy topic into an agent trigger via its SSE endpoint
 
 **Config snippet for client docs (Claude Desktop / generic MCP client):**

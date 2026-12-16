@@ -35,9 +35,10 @@ as a string keeps working. It is only a consumer that *enumerates* the legal
 values of `source` that can break, which is why `monitaur sources` is the
 authority on that set rather than this document.
 
-**v2.0.0 removed the `slack` source.** Slack is waited on through the `mcp`
-source now, which reaches it — and every other service with an MCP server —
-through one uniform surface, with no custom Slack app to create. A `match`
+**v2.0.0 removed the `slack` source.** Anything with an MCP server is waited
+on through the `mcp` source now — one uniform surface, no per-service
+integration. (Slack itself has no workable headless MCP path today: its common
+server is a claude.ai remote connector behind interactive OAuth.) A `match`
 produced by that path carries `"source":"mcp"` and a `target` of
 `tool@server`. `monitaur wait slack` still exists as a signpost: it exits 2
 and names the replacement. See

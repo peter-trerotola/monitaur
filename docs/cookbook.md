@@ -212,15 +212,18 @@ at `2026-12-13T00:00:02Z` would emit — one event, for `m3`.
 
 **Needs credentials:** whatever the server needs, always as a reference.
 `--env NAME=env:NAME` for a stdio server, `--token env:NAME` for an endpoint.
-A literal is a validation error: `--env SLACK_TOKEN=xoxb-…` is refused before
-anything starts.
+A literal is a validation error: `--env LINEAR_API_KEY=lin_api_…` is refused
+before anything starts.
 
 This is the widest recipe in the book, and it replaced the hand-built Slack
 source in v2. An MCP server is a uniform front door onto a service's API, and
-hundreds of them exist — Slack, Linear, Jira, Sentry, Grafana, GitHub,
-Postgres, your own. The `mcp` source calls one tool on one of them on an
-interval and treats the result as an observation, so anything an agent can
-*ask* becomes something monitaur can *wait for*, with no new source to write.
+hundreds of them exist — Linear, GitHub, Jira, Sentry, Grafana, Postgres, your
+own. The `mcp` source calls one tool on one of them on an interval and treats
+the result as an observation, so anything an agent can *ask* becomes something
+monitaur can *wait for*, with no new source to write. One honest exception:
+Slack has no workable headless MCP path today — the Slack MCP server people
+actually have is a claude.ai remote connector behind interactive OAuth — so
+these recipes do not use it.
 
 Three ways to say which server:
 
@@ -230,79 +233,81 @@ Three ways to say which server:
 | `--url https://…/mcp` | call a streamable-HTTP endpoint | a self-hosted or vendor endpoint with a static token |
 | `--config-ref <file>#<server>` | reuse a server your agent already has | zero re-description: read it from `~/.claude.json`, `.mcp.json` or `~/.cursor/mcp.json` |
 
-Waiting for a Slack approval, which is what the old `slack` source did — only
-now it needs no custom Slack app, just a Slack MCP server:
+Waiting for an approval to land as a comment on a Linear issue, through a
+local Linear MCP server speaking stdio:
 
-<!-- test: mcp-slack-approval -->
+<!-- test: mcp-linear-approval -->
 ```sh
 monitaur wait mcp \
-  --server-cmd 'npx -y slack-mcp-server' \
-  --env SLACK_MCP_XOXP_TOKEN=env:SLACK_MCP_XOXP_TOKEN \
-  --tool get_channel_history \
-  --args '{"channel_id":"C0123ABCD","limit":20}' \
-  --jq 'any(.messages[]?.text; test("(?i)\\b(approved|lgtm|ship it)\\b"))' \
+  --server-cmd 'npx -y linear-mcp-server' \
+  --env LINEAR_API_KEY=env:LINEAR_API_KEY \
+  --tool list_comments \
+  --args '{"issueId":"ENG-4821"}' \
+  --jq 'any(.comments[]?.body; test("(?i)\\b(approved|lgtm|ship it)\\b"))' \
   --interval 30s \
   --timeout 4h
 ```
 
 ```json
-{"event":"match","ts":"2026-12-12T05:02:44.119Z","seq":1,"condition":"default","source":"mcp","target":"get_channel_history@slack-mcp-server","matched":{"default":"true"},"untrusted":true,"payload":{"messages":[{"user":"U024BE7LH","text":"ship it","ts":"1797003764.000200"}]}}
+{"event":"match","ts":"2026-12-12T05:02:44.119Z","seq":1,"condition":"default","source":"mcp","target":"list_comments@linear-mcp-server","matched":{"default":"true"},"untrusted":true,"payload":{"comments":[{"id":"c-301","body":"ship it","createdAt":"2026-12-12T05:02:40Z","user":{"name":"alex"}}]}}
 ```
 
 **Executed by tests** against a local fake MCP server, the recipe run verbatim.
 
 The same shape, pointed at something else — the only things that change are
-the server, the tool and the matcher:
+the server, the tool and the matcher. GitHub's own MCP server is a local
+binary (`github-mcp-server stdio`, from its releases page) that reads a
+personal access token from the environment:
 
-<!-- test: mcp-linear syntax -->
+<!-- test: mcp-github syntax -->
 ```sh
-monitaur wait mcp --server-cmd 'npx -y linear-mcp-server' --env LINEAR_API_KEY=env:LINEAR_API_KEY --tool list_issues --args '{"query":"ENG-4821"}' --jq 'any(.issues[]?; .state.name == "Done")' --timeout 2h
+monitaur wait mcp --server-cmd 'github-mcp-server stdio' --env GITHUB_PERSONAL_ACCESS_TOKEN=env:GITHUB_PERSONAL_ACCESS_TOKEN --tool get_pull_request --args '{"owner":"acme","repo":"web","pullNumber":4821}' --jq '.merged == true' --timeout 2h
 ```
 
-**Syntax-checked by tests** (it needs a real Linear workspace).
+**Syntax-checked by tests** (it needs a real repository).
 
-### Watch a chat for new messages only
+### Watch a thread for new comments only
 
 This is the recipe the `mcp` source exists for, and the one that used to need a
-wrapper script around monitaur. A chat tool returns *the last N messages* on
+wrapper script around monitaur. A list tool returns *the last N comments* on
 every call, so polling it naively either replays the backlog on startup or
-reports the same message every tick. Four flags make the poll stateful:
+reports the same comment every tick. Four flags make the poll stateful:
 
 | Flag | Says |
 | --- | --- |
-| `--items '.messages[]'` | one message, not one page, is the thing to report |
-| `--key .ts` | this field identifies a message |
-| `--cursor .ts` | this field orders them, and bounds what has to be remembered |
+| `--items '.comments[]'` | one comment, not one page, is the thing to report |
+| `--key .id` | this field identifies a comment |
+| `--cursor .createdAt` | this field orders them, and bounds what has to be remembered |
 | `--emit new` | report only what has not been reported before |
 
 The first poll establishes a baseline and reports **nothing** — starting a
-watch never replays history. Every later poll reports one `match` per message
+watch never replays history. Every later poll reports one `match` per comment
 it has not seen, oldest first.
 
 <!-- test: mcp-chat-new -->
 ```sh
 cat > sample.json <<'JSON'
-{"user":"U024BE7LH","text":"ship it","ts":"1797003764.000200"}
+{"id":"c-301","body":"ship it","createdAt":"2026-12-12T05:02:31Z","user":{"name":"alex"}}
 JSON
 
 monitaur wait mcp \
-  --server-cmd 'npx -y slack-mcp-server' \
-  --env SLACK_MCP_XOXP_TOKEN=env:SLACK_MCP_XOXP_TOKEN \
-  --tool get_channel_history \
-  --args '{"channel_id":"C0123ABCD","limit":50}' \
-  --items '.messages[]' --key .ts --cursor .ts --emit new \
-  --jq 'has("text")' --prove sample.json \
-  --extract user=.user --extract ts=.ts \
+  --server-cmd 'npx -y linear-mcp-server' \
+  --env LINEAR_API_KEY=env:LINEAR_API_KEY \
+  --tool list_comments \
+  --args '{"issueId":"ENG-4821"}' \
+  --items '.comments[]' --key .id --cursor .createdAt --emit new \
+  --jq 'has("body")' --prove sample.json \
+  --extract who=.user.name --extract at=.createdAt \
   --payload extracted \
-  --run-id chat-C0123ABCD --resumable \
+  --run-id comments-ENG-4821 --resumable \
   --interval 1s --timeout 20s
 ```
 
 ```json
-{"event":"match","ts":"2026-12-12T05:02:46.119Z","seq":1,"condition":"default","source":"mcp","target":"get_channel_history@slack-mcp-server","matched":{"default":"true"},"extracted":{"ts":"1797003766.000400","user":"U024BE7LH"},"item_key":"1797003766.000400","cursor":"1797003766.000400","untrusted":true}
+{"event":"match","ts":"2026-12-12T05:02:46.119Z","seq":1,"condition":"default","source":"mcp","target":"list_comments@linear-mcp-server","matched":{"default":"true"},"extracted":{"at":"2026-12-12T05:02:33Z","who":"alex"},"item_key":"c-303","cursor":"2026-12-12T05:02:33Z","untrusted":true}
 ```
 
-`--payload extracted` is the shape shown here on purpose: **chat text is
+`--payload extracted` is the shape shown here on purpose: **comment text is
 third-party-authored data, and the monitor does not need it.** Knowing *who*
 wrote and *when* is enough to decide whether to go and read the room with your
 normal tools; carrying the message body into the event carries it into the
@@ -311,17 +316,17 @@ for no gain. Note that `untrusted: true` is still set — a small payload is not
 a trusted one. Drop the two `--extract` flags and `--payload extracted` if you
 genuinely want the body on the event.
 
-**Executed by tests** against a local fake MCP server whose message array grows
+**Executed by tests** against a local fake MCP server whose comment array grows
 between calls, the recipe run verbatim — including the `--prove` step, which is
 why the `cat > sample.json` is part of it.
 
 Note the two new fields: `item_key` is the identity the dedupe used, and
-`cursor` is the high-water mark this message set. Everything else is an
+`cursor` is the high-water mark this comment set. Everything else is an
 ordinary `match`. The baseline announces itself on stderr, so "nothing
 happened" and "I deliberately skipped the backlog" are never confused:
 
 ```json
-{"event":"log","ts":"2026-12-12T05:02:44.661Z","condition":"default","extracted":{"baseline_items":"2"},"cursor":"1797003765.000300","message":"condition \"default\": baseline: 2 item(s) already present, not reported; only items newer than this are"}
+{"event":"log","ts":"2026-12-12T05:02:44.661Z","condition":"default","extracted":{"baseline_items":"2"},"cursor":"2026-12-12T05:02:32Z","message":"condition \"default\": baseline: 2 item(s) already present, not reported; only items newer than this are"}
 ```
 
 #### The two ways to consume it
@@ -329,19 +334,19 @@ happened" and "I deliberately skipped the backlog" are never confused:
 Both are first-class, and they are not the same shape:
 
 **`watch` — for a streaming consumer.** The process stays open and every new
-message arrives as a line on stdout as it happens. Reconnects keep the cursor,
+comment arrives as a line on stdout as it happens. Reconnects keep the cursor,
 so a restart does not replay:
 
 <!-- test: mcp-chat-watch syntax -->
 ```sh
-monitaur watch mcp --config-ref ~/.claude.json#slack --tool get_channel_history --args '{"channel_id":"C0123ABCD"}' --items '.messages[]' --key .ts --cursor .ts --emit new --run-id chat-C0123ABCD --interval 30s
+monitaur watch mcp --config-ref ~/.claude.json#linear --tool list_comments --args '{"issueId":"ENG-4821"}' --items '.comments[]' --key .id --cursor .createdAt --emit new --run-id comments-ENG-4821 --interval 30s
 ```
 
 **`wait` + re-arm — for an agent harness.** `wait --emit new` exits on the
-first genuinely new message, which is a wake-up for the agent that started it.
+first genuinely new comment, which is a wake-up for the agent that started it.
 Re-arm it with the same `--run-id` and it picks up exactly where it stopped.
 
-The guarantee that makes this safe: **one wake reports every message that is
+The guarantee that makes this safe: **one wake reports every comment that is
 currently new, not just the first.** If three arrived while you were away, the
 re-armed wait emits all three — in cursor order — and *then* exits 0. The
 cursor is advanced behind each line as it is written, never ahead of one, so
@@ -356,18 +361,18 @@ three useful choices give three different behaviours:
 
 | `--key` | Means | Use when |
 | --- | --- | --- |
-| `.id`, `.ts` — a unique field | every real message is reported once | you want each message: the usual case |
-| `.text`, `.title` — content | identical content is reported **once per distinct content** | the source repeats itself and you want the event, not the noise |
+| `.id`, `.ts` — a unique field | every real item is reported once | you want each item: the usual case |
+| `.body`, `.title` — content | identical content is reported **once per distinct content** | the source repeats itself and you want the event, not the noise |
 | omitted | the whole item's content is the identity | you have no obvious field and the item is small |
 
 The content-key case is deliberate squashing: ten identical "disk full"
-messages in one poll are one thing that happened, so one `match` is emitted
+items in one poll are one thing that happened, so one `match` is emitted
 carrying `dups_collapsed: 9`. With a unique key that collapsing never
 triggers, because no two items share a key.
 
 Keying by cursor alone is the one shape to avoid: with no `--key`, two
-messages that share a timestamp are told apart only by their content, so a
-source that re-sends an edited message will report it again. Name a real
+items that share a timestamp are told apart only by their content, so a
+source that re-sends an edited item will report it again. Name a real
 identifier when the tool offers one.
 
 ### Wake me when it has happened five times
@@ -382,21 +387,21 @@ on them:
 <!-- test: mcp-escalate -->
 ```sh
 cat > sample.json <<'JSON'
-{"text":"disk full","seen_count":5}
+{"body":"disk full","seen_count":5}
 JSON
 
 monitaur wait mcp \
-  --server-cmd 'npx -y slack-mcp-server' \
-  --env SLACK_MCP_XOXP_TOKEN=env:SLACK_MCP_XOXP_TOKEN \
-  --tool get_channel_history \
-  --args '{"channel_id":"C0123ABCD"}' \
-  --items '.messages[]' --fingerprint .text \
+  --server-cmd 'npx -y linear-mcp-server' \
+  --env LINEAR_API_KEY=env:LINEAR_API_KEY \
+  --tool list_comments \
+  --args '{"issueId":"ENG-4821"}' \
+  --items '.comments[]' --fingerprint .body \
   --jq '.seen_count >= 3' --prove sample.json \
   --interval 1s --timeout 20s
 ```
 
 ```json
-{"event":"match","ts":"2026-12-12T05:03:12.882Z","seq":1,"condition":"default","source":"mcp","target":"get_channel_history@slack-mcp-server","matched":{"default":"true"},"extracted":{"fingerprint":"8c96d76f620269be","seen_count":"3"},"item_key":"sha256:f18e536f47acdd...","untrusted":true,"payload":{"fingerprint":"8c96d76f620269be","seen_count":3,"text":"disk full","ts":"1797003764.000200","user":"U024BE7LH"}}
+{"event":"match","ts":"2026-12-12T05:03:12.882Z","seq":1,"condition":"default","source":"mcp","target":"list_comments@linear-mcp-server","matched":{"default":"true"},"extracted":{"fingerprint":"8c96d76f620269be","seen_count":"3"},"item_key":"sha256:f18e536f47acdd...","untrusted":true,"payload":{"body":"disk full","createdAt":"2026-12-12T05:02:31Z","fingerprint":"8c96d76f620269be","id":"c-301","seen_count":3,"user":{"name":"alex"}}}
 ```
 
 **Executed by tests.** The same machinery gives the two neighbouring patterns:
@@ -483,7 +488,7 @@ neither changes the shape above.
 
 ### A server that signs people in
 
-A hosted MCP server that uses OAuth (Slack's, Linear's) can be waited on once a
+A hosted MCP server that uses OAuth (Linear's, for one) can be waited on once a
 person has signed in to it. Signing in is deliberately the one thing monitaur
 will not let an agent or a script do:
 
@@ -505,9 +510,9 @@ itself, writing the renewed tokens back. An explicit `--token` or an
 `monitaur auth status` lists the logins and whether each is still valid, without
 printing a token; `monitaur auth logout <url>` forgets one. When the server
 revokes a login the wait ends (exit 3) with `needs a person to sign in again`.
-Some servers will not register a program automatically. Slack's is one: it
-only accepts a client id from an app registered with it, which is what Claude's
-Slack plugin ships in its config as `oauth.clientId`. When you sign in with
+Some servers will not register a program automatically and only accept a
+client id from an app already registered with them, which an agent plugin
+often ships in its config as `oauth.clientId`. When you sign in with
 `--config-ref`, monitaur reads that `oauth` block (`clientId`, `callbackPort`)
 by itself; otherwise pass `--client-id` (and `--client-secret env:NAME` if the
 app has a secret) and, if its redirect URI fixes one, `--port`.
@@ -525,12 +530,12 @@ defaults:
 conditions:
   approved:
     source: mcp
-    tool: get_channel_history
-    server_cmd: npx -y slack-mcp-server
+    tool: list_comments
+    server_cmd: npx -y linear-mcp-server
     env:
-      SLACK_MCP_XOXP_TOKEN: env:SLACK_MCP_XOXP_TOKEN
-    args: '{"channel_id":"C0123ABCD","limit":20}'
-    jq: 'any(.messages[]?.text; test("(?i)ship it"))'
+      LINEAR_API_KEY: env:LINEAR_API_KEY
+    args: '{"issueId":"ENG-4821"}'
+    jq: 'any(.comments[]?.body; test("(?i)ship it"))'
   issue-done:
     source: mcp
     tool: list_issues

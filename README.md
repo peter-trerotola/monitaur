@@ -13,34 +13,36 @@ inbound webhooks — and emits only the events that match, as NDJSON.
 Wait for external events without burning agent tokens.
 
 `monitaur` is a single-binary Go CLI that blocks until something happens in
-the outside world — someone replies in Slack, a Linear issue closes, an HTTP
+the outside world — someone comments on a Linear issue, a PR goes green, an HTTP
 endpoint answers, a file grows a line — and then reports what happened as one
 NDJSON event. An agent pays for the answer instead of paying for a polling
 loop.
 
-Anything with an **MCP server** — Slack, Linear, Jira, Sentry, Grafana,
-GitHub, Postgres, your own — is waitable without writing a source, which makes
-`mcp` the widest of the ten and usually the one you want.
+Anything with an **MCP server** — Linear, GitHub, Jira, Sentry, Grafana,
+Postgres, your own — is waitable without writing a source, which makes
+`mcp` the widest of the ten and usually the one you want. One honest exception:
+Slack has no workable headless MCP path today — its common server is a
+claude.ai remote connector behind interactive OAuth — so don't plan on it.
 
 ## The 10-second demo
 
-Wait for the next message in a Slack channel, through the MCP server your
+Wait for the next comment on a Linear issue, through the MCP server your
 agent already has configured. The first poll baselines the backlog, so nothing
 is replayed; the next new message ends the wait:
 
 ```console
-$ monitaur wait mcp --config-ref ~/.claude.json#slack \
-    --tool get_channel_history --args '{"channel_id":"C0123ABCD"}' \
-    --items '.messages[]' --key .ts --cursor .ts --emit new \
+$ monitaur wait mcp --config-ref ~/.claude.json#linear \
+    --tool list_comments --args '{"issueId":"ENG-4821"}' \
+    --items '.comments[]' --key .id --cursor .createdAt --emit new \
     --timeout 4h
 {"event":"open","ts":"2026-12-12T05:02:44.610Z","condition":"default"}
-{"event":"match","ts":"2026-12-12T05:06:11.204Z","seq":1,"condition":"default","source":"mcp","target":"get_channel_history@slack-mcp-server","matched":{"default":"true"},"item_key":"1797003766.000400","cursor":"1797003766.000400","untrusted":true,"payload":{"user":"U024BE7LH","text":"ship it","ts":"1797003766.000400"}}
+{"event":"match","ts":"2026-12-12T05:06:11.204Z","seq":1,"condition":"default","source":"mcp","target":"list_comments@linear-mcp-server","matched":{"default":"true"},"item_key":"c-303","cursor":"2026-12-12T05:06:09Z","untrusted":true,"payload":{"id":"c-303","body":"ship it","createdAt":"2026-12-12T05:06:09Z","user":{"name":"alex"}}}
 {"event":"done","ts":"2026-12-12T05:06:11.204Z","exit_code":0,"reason":"matched"}
 $ echo $?
 0
 ```
 
-No Slack app to create, no webhook to host, no dedupe wrapper to write. The
+No webhook to host, no custom integration, no dedupe wrapper to write. The
 same four flags work against any tool that returns a list — see
 [the cookbook](docs/cookbook.md#watch-a-chat-for-new-messages-only).
 
@@ -332,10 +334,10 @@ content-bearing source is narrow extraction — take the sender and the
 timestamp, not the prose, unless you need the prose:
 
 ```sh
-monitaur wait mcp --config-ref ~/.claude.json#slack \
-  --tool get_channel_history --args '{"channel_id":"C0123ABCD"}' \
-  --items '.messages[]' --key .ts --emit new \
-  --extract who=.user --extract at=.ts --payload extracted
+monitaur wait mcp --config-ref ~/.claude.json#linear \
+  --tool list_comments --args '{"issueId":"ENG-4821"}' \
+  --items '.comments[]' --key .id --emit new \
+  --extract who=.user.name --extract at=.createdAt --payload extracted
 ```
 
 The full threat model — who authors each source's payload, why `file` and

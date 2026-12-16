@@ -81,7 +81,7 @@ doublestar glob), `exec` (command on an interval), `http` (poll), `sse`
 (held-open stream), `ws` (held-open websocket with liveness pings), `grpc`
 (server stream followed, or a unary method polled, with the method described at
 run time from reflection or a descriptor file), `mcp` (call a tool on any Model Context Protocol
-server — Slack, Linear, Jira, Sentry, your own — started locally, reached over
+server — Linear, GitHub, Jira, Sentry, your own — started locally, reached over
 HTTP, or taken from a config your agent already has) and `github` (checks, reviews, comments, workflow runs or
 releases, over `gh` or the REST API). Matchers are `regex`, `jq`
 (gojq), `jsonpath`, `css` (goquery) and `glob`, plus `status` for HTTP; each

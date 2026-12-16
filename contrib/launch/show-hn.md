@@ -76,7 +76,7 @@ the authority if the README and the binary ever disagree):
   described at run time from server reflection or a `protoc` descriptor file
   and no generated code anywhere
 - `mcp` — call a tool on any Model Context Protocol server every interval and
-  match its result, so Slack, Linear, Jira, Sentry, Grafana and anything else
+  match its result, so Linear, GitHub, Jira, Sentry, Grafana and anything else
   with a server are waitable without a source per service. Start it locally
   (`--server-cmd`), reach an endpoint (`--url`), or reuse a server your agent
   already has configured (`--config-ref ~/.claude.json#linear`)

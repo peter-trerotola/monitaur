@@ -101,4 +101,4 @@ open an issue — see [SECURITY.md](SECURITY.md).
 
 ## Conduct
 
-This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).
+Contributions are judged on the quality of the code; see the [Code of Conduct](CODE_OF_CONDUCT.md).

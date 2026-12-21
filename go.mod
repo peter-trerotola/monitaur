@@ -14,7 +14,7 @@ require (
 	github.com/ohler55/ojg v1.28.10
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
-	github.com/zalando/go-keyring v0.2.8
+	github.com/zalando/go-keyring v0.2.9
 	golang.org/x/oauth2 v0.36.0
 	google.golang.org/grpc v1.84.1
 	google.golang.org/protobuf v1.36.12
